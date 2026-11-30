@@ -20944,6 +20944,12 @@ impl serde::Serialize for ListObjectsRequest {
         if self.at_checkpoint.is_some() {
             len += 1;
         }
+        if self.owner.is_some() {
+            len += 1;
+        }
+        if self.owner_kind.is_some() {
+            len += 1;
+        }
         let mut struct_ser = serializer
             .serialize_struct("sui.rpc.v2.ListObjectsRequest", len)?;
         if let Some(v) = self.filter.as_ref() {
@@ -20962,6 +20968,16 @@ impl serde::Serialize for ListObjectsRequest {
             struct_ser
                 .serialize_field("atCheckpoint", ToString::to_string(&v).as_str())?;
         }
+        if let Some(v) = self.owner.as_ref() {
+            struct_ser.serialize_field("owner", v)?;
+        }
+        if let Some(v) = self.owner_kind.as_ref() {
+            let v = owner::OwnerKind::try_from(*v)
+                .map_err(|_| serde::ser::Error::custom(
+                    format!("Invalid variant {}", * v),
+                ))?;
+            struct_ser.serialize_field("ownerKind", &v)?;
+        }
         struct_ser.end()
     }
 }
@@ -20978,6 +20994,9 @@ impl<'de> serde::Deserialize<'de> for ListObjectsRequest {
             "options",
             "at_checkpoint",
             "atCheckpoint",
+            "owner",
+            "owner_kind",
+            "ownerKind",
         ];
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
@@ -20985,6 +21004,8 @@ impl<'de> serde::Deserialize<'de> for ListObjectsRequest {
             ReadMask,
             Options,
             AtCheckpoint,
+            Owner,
+            OwnerKind,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -21018,6 +21039,8 @@ impl<'de> serde::Deserialize<'de> for ListObjectsRequest {
                             "atCheckpoint" | "at_checkpoint" => {
                                 Ok(GeneratedField::AtCheckpoint)
                             }
+                            "owner" => Ok(GeneratedField::Owner),
+                            "ownerKind" | "owner_kind" => Ok(GeneratedField::OwnerKind),
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -21047,6 +21070,8 @@ impl<'de> serde::Deserialize<'de> for ListObjectsRequest {
                 let mut read_mask__ = None;
                 let mut options__ = None;
                 let mut at_checkpoint__ = None;
+                let mut owner__ = None;
+                let mut owner_kind__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Filter => {
@@ -21083,6 +21108,20 @@ impl<'de> serde::Deserialize<'de> for ListObjectsRequest {
                                 >()?
                                 .map(|x| x.0);
                         }
+                        GeneratedField::Owner => {
+                            if owner__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("owner"));
+                            }
+                            owner__ = map_.next_value()?;
+                        }
+                        GeneratedField::OwnerKind => {
+                            if owner_kind__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("ownerKind"));
+                            }
+                            owner_kind__ = map_
+                                .next_value::<::std::option::Option<owner::OwnerKind>>()?
+                                .map(|x| x as i32);
+                        }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                         }
@@ -21093,6 +21132,8 @@ impl<'de> serde::Deserialize<'de> for ListObjectsRequest {
                     read_mask: read_mask__,
                     options: options__,
                     at_checkpoint: at_checkpoint__,
+                    owner: owner__,
+                    owner_kind: owner_kind__,
                 })
             }
         }

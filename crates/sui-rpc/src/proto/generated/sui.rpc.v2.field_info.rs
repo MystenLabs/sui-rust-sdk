@@ -10708,6 +10708,18 @@ pub(crate) mod _field_impls {
             number: 4i32,
             message_fields: None,
         };
+        pub const OWNER_FIELD: &'static MessageField = &MessageField {
+            name: "owner",
+            json_name: "owner",
+            number: 5i32,
+            message_fields: None,
+        };
+        pub const OWNER_KIND_FIELD: &'static MessageField = &MessageField {
+            name: "owner_kind",
+            json_name: "ownerKind",
+            number: 6i32,
+            message_fields: None,
+        };
     }
     impl MessageFields for ListObjectsRequest {
         const FIELDS: &'static [&'static MessageField] = &[
@@ -10715,6 +10727,8 @@ pub(crate) mod _field_impls {
             Self::READ_MASK_FIELD,
             Self::OPTIONS_FIELD,
             Self::AT_CHECKPOINT_FIELD,
+            Self::OWNER_FIELD,
+            Self::OWNER_KIND_FIELD,
         ];
     }
     impl ListObjectsRequest {
@@ -10751,6 +10765,14 @@ pub(crate) mod _field_impls {
         }
         pub fn at_checkpoint(mut self) -> String {
             self.path.push(ListObjectsRequest::AT_CHECKPOINT_FIELD.name);
+            self.finish()
+        }
+        pub fn owner(mut self) -> String {
+            self.path.push(ListObjectsRequest::OWNER_FIELD.name);
+            self.finish()
+        }
+        pub fn owner_kind(mut self) -> String {
+            self.path.push(ListObjectsRequest::OWNER_KIND_FIELD.name);
             self.finish()
         }
     }

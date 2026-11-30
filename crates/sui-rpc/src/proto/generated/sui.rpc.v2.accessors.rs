@@ -12131,6 +12131,8 @@ mod _accessor_impls {
                 read_mask: None,
                 options: None,
                 at_checkpoint: None,
+                owner: None,
+                owner_kind: None,
             }
         }
         #[doc(hidden)]
@@ -12241,6 +12243,36 @@ mod _accessor_impls {
         ///Sets `at_checkpoint` with the provided value.
         pub fn with_at_checkpoint(mut self, field: u64) -> Self {
             self.set_at_checkpoint(field);
+            self
+        }
+        ///If `owner` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn owner_opt_mut(&mut self) -> Option<&mut String> {
+            self.owner.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `owner`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn owner_mut(&mut self) -> &mut String {
+            self.owner.get_or_insert_default()
+        }
+        ///If `owner` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn owner_opt(&self) -> Option<&str> {
+            self.owner.as_ref().map(|field| field as _)
+        }
+        ///Sets `owner` with the provided value.
+        pub fn set_owner<T: Into<String>>(&mut self, field: T) {
+            self.owner = Some(field.into().into());
+        }
+        ///Sets `owner` with the provided value.
+        pub fn with_owner<T: Into<String>>(mut self, field: T) -> Self {
+            self.set_owner(field.into());
+            self
+        }
+        ///Sets `owner_kind` with the provided value.
+        pub fn with_owner_kind<T: Into<super::owner::OwnerKind>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_owner_kind(field.into());
             self
         }
     }

@@ -8583,9 +8583,9 @@ pub struct ListOwnedObjectsResponse {
 pub struct ListObjectsRequest {
     /// Optional. DNF filter over live Move struct objects (see `ObjectFilter`).
     /// Matching objects are returned in the same order as without a filter. If
-    /// absent, all live Move struct objects as of the checkpoint are listed
-    /// (packages are not Move struct objects; use
-    /// `MovePackageService.ListPackageVersions` for packages).
+    /// absent, all live Move struct objects (matching `owner` and `owner_kind`,
+    /// if set) as of the checkpoint are listed (packages are not Move struct
+    /// objects; use `MovePackageService.ListPackageVersions` for packages).
     ///
     /// The service rejects a filter with more literals in total than it allows
     /// with `INVALID_ARGUMENT`.
@@ -8597,18 +8597,26 @@ pub struct ListObjectsRequest {
     pub read_mask: ::core::option::Option<::prost_types::FieldMask>,
     /// Optional. Cursor paging (see `QueryOptions`).
     ///
-    /// Canonical order is ascending by Move type (ordered by the BCS encoding of
-    /// its `StructTag`, not its string form), then by `ObjectId` bytes. With
-    /// `options.ordering` set to `ORDERING_DESCENDING`, items are returned in
-    /// reverse order. `limit` defaults to `50` and is coerced to at most `1000`.
-    /// Resume from the last item frame's `ListObjectsResponse.cursor`, as `after`
-    /// when ascending or `before` when descending.
+    /// Canonical order depends on whether the request filters by owner:
+    ///
+    /// * When `owner` and `owner_kind` are both unset: ascending by Move type
+    ///   (ordered by the BCS encoding of its `StructTag`, not its string form),
+    ///   then by `ObjectId` bytes.
+    /// * When `owner` or `owner_kind` is set: ascending by Move type (ordered by
+    ///   the BCS encoding of its `StructTag`, not its string form), then for coin
+    ///   objects (`0x2::coin::Coin<T>`) by balance descending, then by `ObjectId`
+    ///   bytes.
+    ///
+    /// With `options.ordering` set to `ORDERING_DESCENDING`, items are returned
+    /// in reverse order. `limit` defaults to `50` and is coerced to at most
+    /// `1000`. Resume from the last item frame's `ListObjectsResponse.cursor`, as
+    /// `after` when ascending or `before` when descending.
     ///
     /// Every cursor records the checkpoint of the listing's first page, so every
     /// page of one listing reads the state as of the same checkpoint. A cursor
     /// whose checkpoint differs from `at_checkpoint`, `after` and `before`
     /// cursors from different checkpoints, a malformed cursor, or a cursor from
-    /// another listing fails with `INVALID_ARGUMENT`.
+    /// another listing or owner fails with `INVALID_ARGUMENT`.
     #[prost(message, optional, tag = "3")]
     pub options: ::core::option::Option<QueryOptions>,
     /// Optional. Read objects at the end of this checkpoint, within the
@@ -8638,6 +8646,30 @@ pub struct ListObjectsRequest {
     ///   `UNAVAILABLE` with reason `NOT_READY` (`cause`: `"index_empty"`).
     #[prost(uint64, optional, tag = "4")]
     pub at_checkpoint: ::core::option::Option<u64>,
+    /// Optional. The address of the account (when `owner_kind` is unset or
+    /// `ADDRESS`) or parent `ObjectId` (when `owner_kind` is `OBJECT`) that owns
+    /// the objects. When `owner` is set and `owner_kind` is unset, `owner_kind`
+    /// defaults to `ADDRESS`. Required when `owner_kind` is `ADDRESS` or
+    /// `OBJECT`; must be unset when `owner_kind` is `SHARED` or `IMMUTABLE`
+    /// (`INVALID_ARGUMENT` otherwise).
+    #[prost(string, optional, tag = "5")]
+    pub owner: ::core::option::Option<::prost::alloc::string::String>,
+    /// Optional. Ownership category to filter by. When both `owner` and
+    /// `owner_kind` are unset, objects of all owners are listed.
+    ///
+    /// Supported values:
+    ///
+    /// * `ADDRESS`: objects owned by the `owner` address, including
+    ///   consensus-address-owned (`CONSENSUS_ADDRESS`) objects. Requires `owner`.
+    /// * `OBJECT`: objects owned by the `owner` parent `ObjectId`. Requires
+    ///   `owner`.
+    /// * `SHARED`: shared objects. `owner` must be unset.
+    /// * `IMMUTABLE`: immutable objects. `owner` must be unset.
+    ///
+    /// `OWNER_KIND_UNKNOWN` and `CONSENSUS_ADDRESS` fail with `INVALID_ARGUMENT`
+    /// (`ADDRESS` already includes consensus-address-owned objects).
+    #[prost(enumeration = "owner::OwnerKind", optional, tag = "6")]
+    pub owner_kind: ::core::option::Option<i32>,
 }
 /// Response frame for `StateService.ListObjects`.
 ///
