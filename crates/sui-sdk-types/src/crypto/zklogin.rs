@@ -194,6 +194,8 @@ impl proptest::arbitrary::Arbitrary for ZkLoginInputs {
 }
 
 /// Proof inputs for the zkLogin v2 circuit.
+///
+/// BCS stores the address seed as 32 bytes. JSON stores it as a 0x-prefixed hex string.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ZkLoginInputsV2 {
     fields: ZkLoginInputsV2Fields,
@@ -210,33 +212,30 @@ struct ZkLoginInputsV2Fields {
     proof_points: ZkLoginProof,
     ext_iss: String,
     header_base64: String,
-    #[cfg_attr(feature = "serde", serde(with = "v2_address_seed_serde"))]
+    #[cfg_attr(
+        feature = "serde",
+        serde(deserialize_with = "deserialize_v2_address_seed")
+    )]
     address_seed: crate::Address,
 }
 
 #[cfg(feature = "serde")]
-mod v2_address_seed_serde {
-    use crate::Address;
+fn deserialize_v2_address_seed<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<crate::Address, D::Error> {
     use serde::Deserialize;
     use serde::de::Error;
 
-    pub(super) fn serialize<S: serde::Serializer>(
-        seed: &Address,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(seed)
+    if !deserializer.is_human_readable() {
+        return crate::Address::deserialize(deserializer);
     }
 
-    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Address, D::Error> {
-        let encoded = String::deserialize(deserializer)?;
-        let seed: Address = encoded.parse().map_err(D::Error::custom)?;
-        if seed.to_string() != encoded {
-            return Err(D::Error::custom("non-canonical zkLogin v2 address seed"));
-        }
-        Ok(seed)
+    let encoded = String::deserialize(deserializer)?;
+    let seed: crate::Address = encoded.parse().map_err(D::Error::custom)?;
+    if seed.to_string() != encoded {
+        return Err(D::Error::custom("non-canonical zkLogin v2 address seed"));
     }
+    Ok(seed)
 }
 
 impl ZkLoginInputsV2 {
