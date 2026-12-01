@@ -1,3 +1,10 @@
+# [0.5.0] - 2026-12-01
+
+## Changed
+- `graphql_query!` and the `Response` derive validate against the
+  refreshed testnet 1.81.0 schema, via sui-graphql-macros 0.5.0
+- update sui-sdk-types, sui-rpc, and sui-graphql-macros to 0.5.0
+
 # [0.4.0] - 2026-09-09
 
 ## Added

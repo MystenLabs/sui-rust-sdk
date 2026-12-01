@@ -1,3 +1,35 @@
+# [0.5.0] - 2026-12-01
+
+## Added
+- [#308] add ML-DSA-65 types: `MlDsa65PublicKey` and `MlDsa65Signature`,
+  `SignatureScheme::MlDsa65` (flag `0x07`), `SimpleSignature::MlDsa65`,
+  `MultisigMemberPublicKey::MlDsa65`, and
+  `MlDsa65PublicKey::derive_address`
+- [#353] add zkLogin v2 authenticators: `ZkLoginAuthenticatorV2`,
+  `VersionedZkLoginInputs`, and `ZkLoginInputsV2`,
+  `SignatureScheme::ZkLoginV2` (flag `0x08`), the `ZkLoginV2` variants of
+  `UserSignature`, `MultisigMemberPublicKey`, and
+  `MultisigMemberSignature`, and `ZkLoginAuthenticatorV2::derive_address`
+- [#308] add `MultisigAggregatedSignature::try_with_legacy_bitmap`, which
+  returns the new `InvalidLegacyBitmapError` instead of attaching a legacy
+  bitmap that the signature cannot serialize (a committee member without a
+  legacy public key encoding) or that disagrees with its `bitmap`
+- [#338] add `ExecutionError::TransactionExpired`, reported when the
+  consensus commit timestamp is after the transaction's `max_timestamp`
+- [#348] add `WithdrawFrom::FrozenAddress`, for seizing funds from a frozen
+  address under a seize authorization owned by the sender, and
+  `EndOfEpochTransactionKind::FreezeListCreate`, which creates the coin
+  regulation freeze list object
+
+## Deprecated
+- [#308] `MultisigAggregatedSignature::with_legacy_bitmap`; use
+  `try_with_legacy_bitmap`, which rejects unserializable bitmaps
+
+[#308]: https://github.com/MystenLabs/sui-rust-sdk/pull/308
+[#338]: https://github.com/MystenLabs/sui-rust-sdk/pull/338
+[#348]: https://github.com/MystenLabs/sui-rust-sdk/pull/348
+[#353]: https://github.com/MystenLabs/sui-rust-sdk/pull/353
+
 # [0.4.0] - 2026-09-09
 
 ## Added

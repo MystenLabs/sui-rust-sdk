@@ -1,3 +1,23 @@
+# [0.5.0] - 2026-12-01
+
+## Changed
+- [#319] update the embedded Sui GraphQL schema to testnet 1.81.0, which
+  adds derived-object lookups, batched balance and dynamic-field queries
+  (`DerivedObjectKey`, `BalanceKey`, and `NameKey`), transaction-object
+  references, and the `Subscription` root type
+- [#348] update the embedded Sui GraphQL schema with the `FROZEN_ADDRESS`
+  withdrawal source and the `seizedFrom` and `seizeAuth` fields of
+  `BalanceWithdraw`
+
+## Fixed
+- [#313] a `graphql_query!` file source that ends in a comment without a
+  trailing newline no longer comments out the start of the source that
+  follows it
+
+[#313]: https://github.com/MystenLabs/sui-rust-sdk/pull/313
+[#319]: https://github.com/MystenLabs/sui-rust-sdk/pull/319
+[#348]: https://github.com/MystenLabs/sui-rust-sdk/pull/348
+
 # [0.4.0] - 2026-09-09
 
 ## Added

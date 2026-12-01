@@ -1,3 +1,8 @@
+# [0.5.0] - 2026-12-01
+
+## Changed
+- update sui-sdk-types to 0.5.0 and sui-rpc to 0.5.0
+
 # [0.4.0] - 2026-09-09
 
 ## Changed

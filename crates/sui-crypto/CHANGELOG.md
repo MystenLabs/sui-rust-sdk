@@ -1,3 +1,34 @@
+# [0.5.0] - 2026-12-01
+
+## Added
+- [#308] ML-DSA-65 signing and verification behind the new `mldsa65`
+  feature: `MlDsa65PrivateKey` and `MlDsa65VerifyingKey` in a new `mldsa65`
+  module, with `suiprivkey` and Base64 import and export, and ML-DSA-65
+  support in `SimpleKeypair`, `SimpleVerifiyingKey`, `SimpleVerifier`, and
+  multisig verification
+- [#308] `SuiRandomizedSigner`, the dyn-compatible counterpart of
+  `SuiSigner` for schemes that take fresh randomness per signature, with a
+  blanket implementation for every `signature::RandomizedSigner<UserSignature>`;
+  `SimpleKeypair` implements `RandomizedSigner` for every scheme, while its
+  `Signer` implementations return an error for an ML-DSA-65 key
+- [#353] zkLogin v2 authenticator verification: `ZkloginVerifier`,
+  `UserSignatureVerifier`, and `MultisigVerifier` verify
+  `ZkLoginAuthenticatorV2` signatures against the v2 circuit. The mainnet
+  verifier does not have a v2 verifying key yet, so it rejects them
+- [#308] the `pem` feature now enables `pkcs8/pem`
+
+## Changed
+- [#353] `ZkLoginCircuitMode` now selects which authenticator versions are
+  accepted instead of which circuits a v1 authenticator's proof is checked
+  against: a `ZkLoginAuthenticator` is always checked against the v1
+  circuit and a `ZkLoginAuthenticatorV2` against the v2 circuit, and
+  `V1Only` rejects v2 authenticators while `V2Only` rejects v1
+  authenticators. Its variants now have explicit discriminants
+- update sui-sdk-types to 0.5.0
+
+[#308]: https://github.com/MystenLabs/sui-rust-sdk/pull/308
+[#353]: https://github.com/MystenLabs/sui-rust-sdk/pull/353
+
 # [0.4.0] - 2026-09-09
 
 ## Changed
