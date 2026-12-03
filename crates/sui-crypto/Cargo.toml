@@ -23,7 +23,7 @@ rustdoc-args = [
 
 [features]
 default = []
-ed25519 = ["dep:ed25519-dalek", "dep:rand_core"]
+ed25519 = ["dep:ed25519-dalek", "dep:rand_core", "signature/std"]
 secp256r1 = ["dep:p256", "dep:rand_core"]
 passkey = ["secp256r1", "dep:sha2"]
 secp256k1 = ["dep:k256", "dep:rand_core", "signature/std"]
@@ -76,7 +76,7 @@ base64ct = { version = "1.8.0", features = ["alloc"] }
 rand_core = { version = "0.6.4", optional = true }
 
 # ed25519 support
-ed25519-dalek = { version = "2.2.0", optional = true }
+ed25519-dalek = { version = "3.0", features = ["alloc"], optional = true }
 
 # ML-DSA-65 support: the same mldsa-native build Sui validators run.
 mysten-mldsa-native-rs = { version = "0.2.0", optional = true }

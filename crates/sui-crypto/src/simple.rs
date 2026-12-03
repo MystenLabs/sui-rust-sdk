@@ -187,11 +187,9 @@ mod keypair {
                 .map_err(SignatureError::from_source)?
             {
                 #[cfg(feature = "ed25519")]
-                (ed25519_dalek::pkcs8::ALGORITHM_OID, None) => private_key
-                    .try_into()
-                    .map(crate::ed25519::Ed25519PrivateKey::from_dalek)
-                    .map(InnerKeypair::Ed25519)
-                    .map_err(SignatureError::from_source),
+                (oid, None) if oid.as_bytes() == ed25519_dalek::pkcs8::ALGORITHM_OID.as_bytes() => {
+                    crate::ed25519::Ed25519PrivateKey::from_der(bytes).map(InnerKeypair::Ed25519)
+                }
 
                 #[cfg(feature = "secp256r1")]
                 (
@@ -564,11 +562,10 @@ mod keypair {
                 .map_err(SignatureError::from_source)?
             {
                 #[cfg(feature = "ed25519")]
-                (ed25519_dalek::pkcs8::ALGORITHM_OID, None) => public_key
-                    .try_into()
-                    .map(crate::ed25519::Ed25519VerifyingKey::from_dalek)
-                    .map(InnerVerifyingKey::Ed25519)
-                    .map_err(SignatureError::from_source),
+                (oid, None) if oid.as_bytes() == ed25519_dalek::pkcs8::ALGORITHM_OID.as_bytes() => {
+                    crate::ed25519::Ed25519VerifyingKey::from_der(bytes)
+                        .map(InnerVerifyingKey::Ed25519)
+                }
 
                 #[cfg(feature = "secp256r1")]
                 (
