@@ -235,9 +235,8 @@ fn dev_verifying_key() -> VerifyingKey {
     VerifyingKey::new(PreparedVerifyingKey::from(vk))
 }
 
-/// V2 verifying key for test environments, based on zklogin-circuits v2-main branch
-/// artifacts/dev/zkLogin.vkey (finalized v2 circuit). This is based on a local setup and should
-/// not be used in production.
+/// V2 verifying key for test environments, from zklogin-circuits commit c25fb24
+/// (artifacts/dev/zkLogin.vkey), which prover-dev-v2 uses. This key is for test environments only.
 fn dev_verifying_key_v2() -> VerifyingKey {
     const CIRCOM_ALPHA_G1: CircomG1 = build_circom_g1([
         "20491192805390485299153009773594534940189261866228447918068658471970481763042",
@@ -283,13 +282,13 @@ fn dev_verifying_key_v2() -> VerifyingKey {
 
     const CIRCOM_GAMMA_ABC_G1: [CircomG1; 2] = [
         build_circom_g1([
-            "7494019946711010262111829149650251402606293243816947408234427261113297488209",
-            "15277037309547978131462479061393755632702482465205499508808087107719455935457",
+            "17627844127658238866429422564138526348864921960902449121076380130485969924959",
+            "9994529086990908712739377633201714414828422800840636139475848652338901635349",
             "1",
         ]),
         build_circom_g1([
-            "11337299590256247592846534480065240790944417381563410255189124427241414159992",
-            "10513214342948426742825684049934611922239382370302051503558098869981509341761",
+            "2616972866320746088955487238328659861985765728748822076130866188759427696531",
+            "2518441996734993066674254673943771360163799177006757333557736196289195906184",
             "1",
         ]),
     ];
