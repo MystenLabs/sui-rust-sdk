@@ -41,7 +41,9 @@ pub(super) enum RequestBounds {
 
 /// Classifies failures eligible for automatic retry.
 ///
-/// `Unavailable`, `DeadlineExceeded`, `ResourceExhausted`, and `Aborted` are always retried.
+/// `Unavailable`, `DeadlineExceeded`, `ResourceExhausted`, and `Aborted` are retried, except a
+/// `ResourceExhausted` with the [`ErrorReason::CheckpointTooLarge`] reason: a checkpoint's size does
+/// not change, so the same request fails the same way on every attempt.
 ///
 /// `Cancelled` and `Unknown` use two heuristics based on where the error was observed:
 /// - During `Dispatch` (initiating the RPC), server-sent `Cancelled` and `Unknown` are
@@ -66,10 +68,18 @@ fn transient(status: &Status, phase: FailurePhase, bounds: RequestBounds) -> boo
     let dispatch_transient = matches!(
         status.code(),
         Code::Unavailable | Code::DeadlineExceeded | Code::ResourceExhausted | Code::Aborted
-    );
+    ) && !checkpoint_too_large(status);
     let reset_code = matches!(status.code(), Code::Cancelled | Code::Unknown);
     let transport_reset = reset_code && (phase == FailurePhase::Body || status.source().is_some());
     dispatch_transient || transport_reset || above_latest_available_is_transient(status, bounds)
+}
+
+/// Whether `status` is a `ResourceExhausted` whose status details carry an `ErrorInfo` with reason
+/// [`ErrorReason::CheckpointTooLarge`].
+fn checkpoint_too_large(status: &Status) -> bool {
+    status.code() == Code::ResourceExhausted
+        && sui_error_infos(status)
+            .any(|error_info| error_info.reason == ErrorReason::CheckpointTooLarge.as_str_name())
 }
 
 /// Whether `status` is an `OutOfRange` whose status details carry an `ErrorInfo` with reason
@@ -81,22 +91,23 @@ fn above_latest_available_is_transient(status: &Status, bounds: RequestBounds) -
     if status.code() != Code::OutOfRange {
         return false;
     }
-    let Ok(details) = crate::proto::google::rpc::Status::decode(status.details()) else {
-        return false;
-    };
-    details
-        .details
-        .iter()
+    sui_error_infos(status).any(|error_info| {
+        error_info.reason == ErrorReason::AboveLatestAvailable.as_str_name()
+            && (bounds == RequestBounds::ServerReported
+                || error_info
+                    .metadata
+                    .get("bound")
+                    .is_some_and(|bound| bound == "cursor"))
+    })
+}
+
+/// The `ErrorInfo`s in `status`'s details whose domain is [`ErrorReason::DOMAIN`].
+fn sui_error_infos(status: &Status) -> impl Iterator<Item = ErrorInfo> {
+    crate::proto::google::rpc::Status::decode(status.details())
+        .into_iter()
+        .flat_map(|details| details.details)
         .filter_map(|detail| detail.to_msg::<ErrorInfo>().ok())
-        .any(|error_info| {
-            error_info.domain == ErrorReason::DOMAIN
-                && error_info.reason == ErrorReason::AboveLatestAvailable.as_str_name()
-                && (bounds == RequestBounds::ServerReported
-                    || error_info
-                        .metadata
-                        .get("bound")
-                        .is_some_and(|bound| bound == "cursor"))
-        })
+        .filter(|error_info| error_info.domain == ErrorReason::DOMAIN)
 }
 
 pub(super) struct RetryState {
@@ -245,7 +256,7 @@ mod tests {
         assert!(transient(&status, FailurePhase::Body, CALLER));
     }
 
-    fn out_of_range_with_reason(reason: ErrorReason, bound: Option<&str>) -> Status {
+    fn status_with_reason(code: Code, reason: ErrorReason, bound: Option<&str>) -> Status {
         let mut error_info = ErrorInfo::default()
             .with_domain(ErrorReason::DOMAIN)
             .with_reason(reason.as_str_name());
@@ -255,19 +266,43 @@ mod tests {
                 .insert("bound".to_owned(), bound.to_owned());
         }
         let details = crate::proto::google::rpc::Status {
-            code: Code::OutOfRange.into(),
-            message: "requested data out of range".to_owned(),
+            code: code.into(),
+            message: "request failed".to_owned(),
             details: vec![prost_types::Any::from_msg(&error_info).unwrap()],
         };
         Status::with_details(
-            Code::OutOfRange,
+            code,
             details.message.clone(),
             details.encode_to_vec().into(),
         )
     }
 
     fn above_latest_available(bound: &str) -> Status {
-        out_of_range_with_reason(ErrorReason::AboveLatestAvailable, Some(bound))
+        status_with_reason(
+            Code::OutOfRange,
+            ErrorReason::AboveLatestAvailable,
+            Some(bound),
+        )
+    }
+
+    #[test]
+    fn checkpoint_too_large_is_terminal_in_both_phases() {
+        let status = status_with_reason(
+            Code::ResourceExhausted,
+            ErrorReason::CheckpointTooLarge,
+            None,
+        );
+        for bounds in [CALLER, SERVER] {
+            assert!(!transient(&status, FailurePhase::Dispatch, bounds));
+            assert!(!transient(&status, FailurePhase::Body, bounds));
+        }
+    }
+
+    #[test]
+    fn resource_exhausted_without_checkpoint_too_large_is_transient() {
+        let status = Status::resource_exhausted("rate limited");
+        assert!(transient(&status, FailurePhase::Dispatch, CALLER));
+        assert!(transient(&status, FailurePhase::Body, CALLER));
     }
 
     #[test]
@@ -306,8 +341,9 @@ mod tests {
     #[test]
     fn out_of_range_without_a_server_reported_bound_past_the_tip_is_terminal() {
         let below_earliest_available =
-            out_of_range_with_reason(ErrorReason::BelowEarliestAvailable, None);
-        let missing_bound = out_of_range_with_reason(ErrorReason::AboveLatestAvailable, None);
+            status_with_reason(Code::OutOfRange, ErrorReason::BelowEarliestAvailable, None);
+        let missing_bound =
+            status_with_reason(Code::OutOfRange, ErrorReason::AboveLatestAvailable, None);
         let without_reason = Status::out_of_range("requested data above latest available");
         for status in [
             below_earliest_available.clone(),

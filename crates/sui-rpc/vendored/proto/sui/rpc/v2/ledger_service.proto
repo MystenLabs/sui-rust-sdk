@@ -464,6 +464,10 @@ message GetTransactionResult {
 // `BELOW_EARLIEST_AVAILABLE`: by `sequence_number` always, by `digest` while
 // it can still find the checkpoint. A digest it can no longer find is
 // `NOT_FOUND`.
+//
+// A checkpoint too large to send in one message for the requested
+// `read_mask` fails with `RESOURCE_EXHAUSTED` and reason
+// `CHECKPOINT_TOO_LARGE`.
 message GetCheckpointRequest {
   // If neither is provided, return the latest
   oneof checkpoint_id {
@@ -518,6 +522,12 @@ message GetProtocolConfigResponse {
 }
 
 // Request message for LedgerService.ListCheckpoints.
+//
+// A checkpoint too large to send in one message for the requested
+// `read_mask` ends the stream with `RESOURCE_EXHAUSTED` and reason
+// `CHECKPOINT_TOO_LARGE`. Before the error, the stream delivers the
+// checkpoints before it and then a frame without a checkpoint whose
+// watermark resumes at it.
 message ListCheckpointsRequest {
   // Optional. Mask for specifying which parts of the Checkpoint should be
   // returned (e.g. summary, contents, signatures).

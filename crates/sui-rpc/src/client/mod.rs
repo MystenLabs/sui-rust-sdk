@@ -60,6 +60,10 @@ use crate::proto::sui::rpc::v2::subscription_service_client::SubscriptionService
 use crate::proto::sui::rpc::v2::transaction_execution_service_client::TransactionExecutionServiceClient;
 #[cfg(feature = "unstable")]
 use crate::proto::sui::rpc::v2alpha::proof_service_client::ProofServiceClient;
+#[cfg(feature = "unstable")]
+use crate::proto::sui::rpc::v2beta::ledger_service_client::LedgerServiceClient as BetaLedgerServiceClient;
+#[cfg(feature = "unstable")]
+use crate::proto::sui::rpc::v2beta::subscription_service_client::SubscriptionServiceClient as BetaSubscriptionServiceClient;
 
 type Result<T, E = tonic::Status> = std::result::Result<T, E>;
 type BoxError = Box<dyn std::error::Error + Send + Sync + 'static>;
@@ -672,6 +676,39 @@ impl Client {
     #[cfg_attr(doc_cfg, doc(cfg(feature = "unstable")))]
     pub fn proof_client(&mut self) -> ProofServiceClient<BoxedChannel> {
         ProofServiceClient::new(self.channel())
+            .accept_compressed(CompressionEncoding::Zstd)
+            .pipe(|client| {
+                if let Some(limit) = self.config.max_decoding_message_size {
+                    client.max_decoding_message_size(limit)
+                } else {
+                    client
+                }
+            })
+    }
+
+    /// Returns a client for the unstable beta `LedgerService`
+    /// (`sui.rpc.v2beta`), which reads checkpoints as streams of bounded-size
+    /// parts.
+    #[cfg(feature = "unstable")]
+    #[cfg_attr(doc_cfg, doc(cfg(feature = "unstable")))]
+    pub fn beta_ledger_client(&mut self) -> BetaLedgerServiceClient<BoxedChannel> {
+        BetaLedgerServiceClient::new(self.channel())
+            .accept_compressed(CompressionEncoding::Zstd)
+            .pipe(|client| {
+                if let Some(limit) = self.config.max_decoding_message_size {
+                    client.max_decoding_message_size(limit)
+                } else {
+                    client
+                }
+            })
+    }
+
+    /// Returns a client for the unstable beta `SubscriptionService`
+    /// (`sui.rpc.v2beta`), which streams new checkpoints as bounded-size parts.
+    #[cfg(feature = "unstable")]
+    #[cfg_attr(doc_cfg, doc(cfg(feature = "unstable")))]
+    pub fn beta_subscription_client(&mut self) -> BetaSubscriptionServiceClient<BoxedChannel> {
+        BetaSubscriptionServiceClient::new(self.channel())
             .accept_compressed(CompressionEncoding::Zstd)
             .pipe(|client| {
                 if let Some(limit) = self.config.max_decoding_message_size {
