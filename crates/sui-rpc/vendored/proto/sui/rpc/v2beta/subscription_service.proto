@@ -1,0 +1,99 @@
+// Copyright (c) Mysten Labs, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package sui.rpc.v2beta;
+
+import "google/protobuf/field_mask.proto";
+import "sui/rpc/v2/filter.proto";
+import "sui/rpc/v2/query_options.proto";
+import "sui/rpc/v2beta/checkpoint.proto";
+
+// Real-time streams of checkpoints split into bounded-size parts.
+//
+// `SubscribeCheckpointParts` pairs with `LedgerService.ListCheckpointParts`
+// in this package as `sui.rpc.v2.SubscriptionService.SubscribeCheckpoints`
+// pairs with `sui.rpc.v2.LedgerService.ListCheckpoints`: it takes the same
+// filter, and its frames carry the same part, watermark and `resume_token`
+// shapes. Like the other subscriptions it starts at the current tip of the
+// chain as seen by the server, behaves like an unbounded ascending scan, and
+// has no successful end.
+//
+// A subscription cannot be resumed, but `ListCheckpointParts` and
+// `GetCheckpointParts` can continue from its `resume_token`s. To recover
+// after a broken subscription:
+//
+// 1. Open a new subscription and read its first frame. Its starting
+//    checkpoint is `part.sequence_number` if the frame carries a `part`, and
+//    `watermark.cursor_position.checkpoint` otherwise.
+// 2. If the new subscription starts at or before the last checkpoint the old
+//    one reached, for example on a replica that lags behind, skip the new
+//    subscription's frames for checkpoints the old one delivered in full
+//    (through its last `part` with `is_last` set). If the old subscription
+//    was partway through a checkpoint (its last `part` did not have
+//    `is_last` set), either discard that incomplete checkpoint and read it
+//    again from part 0 on the new subscription, or finish it with
+//    `GetCheckpointParts` and the last `resume_token` received, then skip
+//    that checkpoint's frames on the new subscription too.
+// 3. Otherwise, replay the gap with `ListCheckpointParts`, passing the last
+//    `resume_token` received, the subscription's `read_mask` and `filter`,
+//    and `end_checkpoint` set to the new subscription's starting checkpoint.
+//    Repeat the listing with the last `resume_token` it returned until it
+//    ends with `QUERY_END_REASON_CHECKPOINT_BOUND`; any other end reason
+//    means part of the gap remains, for example
+//    `QUERY_END_REASON_LEDGER_TIP` while the indexed tip trails the
+//    subscription, or `QUERY_END_REASON_ITEM_LIMIT` on a gap longer than one
+//    listing returns. Then continue with the new subscription's frames,
+//    starting with the first.
+service SubscriptionService {
+  // Subscribe to the stream of checkpoints, each as a sequence of parts.
+  //
+  // The stream begins at the latest executed checkpoint as seen by the
+  // server and yields every part of each checkpoint matching the filter as
+  // it is executed. A checkpoint matches if any transaction it contains
+  // satisfies the filter.
+  rpc SubscribeCheckpointParts(SubscribeCheckpointPartsRequest) returns (stream SubscribeCheckpointPartsResponse);
+}
+
+// Request message for SubscriptionService.SubscribeCheckpointParts.
+message SubscribeCheckpointPartsRequest {
+  // Mask specifying which `CheckpointPart` fields to read.
+  // If no mask is specified, defaults to `sequence_number,digest`.
+  // A mask naming `transactions.events.bcs` or `contents.bcs` fails with
+  // `INVALID_ARGUMENT` (see `CheckpointPart`).
+  optional google.protobuf.FieldMask read_mask = 1;
+
+  // Optional. DNF filter over indexed transaction dimensions, as for
+  // `sui.rpc.v2.SubscribeCheckpointsRequest.filter`. A checkpoint matches if
+  // any transaction it contains satisfies the filter, and every part of a
+  // matching checkpoint is streamed. If absent, every checkpoint is
+  // streamed.
+  optional sui.rpc.v2.TransactionFilter filter = 2;
+}
+
+// Response message for SubscriptionService.SubscribeCheckpointParts.
+//
+// Mirrors `LedgerService.ListCheckpointPartsResponse`, except there is no
+// `end` field: a subscription stream has no successful end. As on the other
+// filtered subscriptions, the first frame of a filtered stream carries no
+// `part` and establishes the stream's start position, and frames without a
+// `part` keep reporting progress while no checkpoint matches.
+message SubscribeCheckpointPartsResponse {
+  // One part of a matching checkpoint. Unset on frames that only report
+  // progress.
+  optional CheckpointPart part = 1;
+
+  // Progress watermark as of this frame, with the semantics of
+  // `ListCheckpointPartsResponse.watermark`. Present on every frame.
+  optional sui.rpc.v2.Watermark watermark = 2;
+
+  // Token to resume right after this frame, in the same format as
+  // `ListCheckpointPartsResponse.resume_token`. Present on every frame. Pass
+  // it as `ListCheckpointPartsRequest.resume_token` to replay what a broken
+  // subscription missed, or as `GetCheckpointPartsRequest.resume_token` to
+  // finish a checkpoint it was partway through without reading that
+  // checkpoint again from part 0 (see the recovery steps on
+  // `SubscriptionService`).
+  optional bytes resume_token = 3;
+}

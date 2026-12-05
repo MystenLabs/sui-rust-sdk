@@ -1,0 +1,215 @@
+// Copyright (c) Mysten Labs, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package sui.rpc.v2beta;
+
+import "google/protobuf/field_mask.proto";
+import "sui/rpc/v2/filter.proto";
+import "sui/rpc/v2/query_options.proto";
+import "sui/rpc/v2beta/checkpoint.proto";
+
+// Streaming reads of checkpoints split into bounded-size parts.
+//
+// These RPCs serve the same checkpoints as `sui.rpc.v2.LedgerService`
+// `GetCheckpoint` and `ListCheckpoints`, but deliver each checkpoint as a
+// sequence of `CheckpointPart` messages, so a checkpoint too large for one
+// message can still be read (see `sui.rpc.v2.ErrorReason.RESPONSE_TOO_LARGE`
+// and, for client receive limits, `CheckpointPart`).
+//
+// Two kinds of resume point:
+//
+// - Checkpoint cursors (`Watermark.cursor`, passed back in `QueryOptions`)
+//   work at checkpoint granularity and are interchangeable with those of
+//   `sui.rpc.v2.LedgerService.ListCheckpoints`. Use them to page through
+//   checkpoints.
+// - `resume_token` marks the point a frame left off: either the start of
+//   the next checkpoint, or the next part of a checkpoint the stream was
+//   partway through, so a client whose stream breaks mid-checkpoint can
+//   continue from the next part instead of starting the checkpoint over.
+//   Tokens are opaque: pass them back unchanged and never inspect or compare
+//   them.
+service LedgerService {
+  // Get one checkpoint as a stream of parts.
+  //
+  // The stream sends the checkpoint's parts in order and ends after the part
+  // with `is_last` set.
+  rpc GetCheckpointParts(GetCheckpointPartsRequest) returns (stream GetCheckpointPartsResponse);
+
+  // List checkpoints matching the provided filters, each as a stream of
+  // parts.
+  //
+  // Checkpoints are returned in ascending or descending checkpoint sequence
+  // number order according to the query options ordering; the parts of each
+  // checkpoint are always sent in ascending `part_index` order, one
+  // checkpoint at a time. A checkpoint matches if any transaction it contains
+  // satisfies the filter, and every part of a matching checkpoint is sent.
+  rpc ListCheckpointParts(ListCheckpointPartsRequest) returns (stream ListCheckpointPartsResponse);
+}
+
+// Request message for LedgerService.GetCheckpointParts.
+//
+// A server that prunes history refuses a checkpoint below its lowest
+// available checkpoint with `OUT_OF_RANGE` and reason
+// `BELOW_EARLIEST_AVAILABLE`, as `sui.rpc.v2.LedgerService.GetCheckpoint`
+// does. A stream whose checkpoint is pruned while it is being sent fails the
+// same way.
+message GetCheckpointPartsRequest {
+  // The checkpoint to read, looked up as by
+  // `sui.rpc.v2.GetCheckpointRequest`. If neither is provided, the latest
+  // checkpoint, unless `resume_token` is set: then the checkpoint the token
+  // resumes in. A token from a part that is not the last of its checkpoint
+  // resumes in that checkpoint. A token from a checkpoint's last part, or
+  // from a frame without a part, resumes at the start of the next checkpoint
+  // in its stream's direction, whether or not that checkpoint matches the
+  // stream's filter. When both this and `resume_token` are set, they must
+  // name the same checkpoint, or the request fails with `INVALID_ARGUMENT`.
+  oneof checkpoint_id {
+    // The sequence number of the requested checkpoint.
+    uint64 sequence_number = 1;
+
+    // The digest of the requested checkpoint.
+    string digest = 2;
+  }
+
+  // Mask specifying which `CheckpointPart` fields to read.
+  // If no mask is specified, defaults to `sequence_number,digest`.
+  // A mask naming `transactions.events.bcs` or `contents.bcs` fails with
+  // `INVALID_ARGUMENT` (see `CheckpointPart`).
+  optional google.protobuf.FieldMask read_mask = 3;
+
+  // Optional. A `resume_token` from an earlier `GetCheckpointPartsResponse`,
+  // `ListCheckpointPartsResponse` or `SubscribeCheckpointPartsResponse`, to
+  // continue from the point where that token's frame left off (see
+  // `checkpoint_id`). Resume with the same `read_mask` as the stream the
+  // token came from: a mask that does not select what the token resumes
+  // partway through fails with `INVALID_ARGUMENT`.
+  //
+  // When the stream resumes after part 0, the fields set only on part 0
+  // (`digest`, `summary`, `signature`, `total_transactions`,
+  // `first_tx_sequence_number`, `contents.version` and `contents.digest`) are
+  // not sent again; keep them from the earlier stream.
+  optional bytes resume_token = 4;
+}
+
+// Response message for LedgerService.GetCheckpointParts.
+message GetCheckpointPartsResponse {
+  // One part of the requested checkpoint.
+  optional CheckpointPart part = 1;
+
+  // Token to resume reading after this part. Set on every part except the
+  // last (`is_last` true), after which nothing remains to resume.
+  optional bytes resume_token = 2;
+}
+
+// Request message for LedgerService.ListCheckpointParts.
+//
+// Range, cursor, pruning and indexed-tip rules follow
+// `sui.rpc.v2.ListCheckpointsRequest`; see `sui.rpc.v2.ErrorReason`
+// `ABOVE_LATEST_AVAILABLE` and `BELOW_EARLIEST_AVAILABLE`.
+message ListCheckpointPartsRequest {
+  // Mask specifying which `CheckpointPart` fields to read.
+  // If no mask is specified, defaults to `sequence_number,digest`.
+  // A mask naming `transactions.events.bcs` or `contents.bcs` fails with
+  // `INVALID_ARGUMENT` (see `CheckpointPart`).
+  optional google.protobuf.FieldMask read_mask = 1;
+
+  // Optional. Start of the checkpoint range to query (inclusive). Defaults to
+  // genesis.
+  optional uint64 start_checkpoint = 2;
+
+  // Optional. End of the checkpoint range to query (exclusive). Defaults to
+  // the current indexed ledger tip.
+  optional uint64 end_checkpoint = 3;
+
+  // Optional. DNF filter over indexed transaction dimensions. A checkpoint
+  // matches if any transaction it contains satisfies the filter, and every
+  // part of a matching checkpoint is returned. If absent, all checkpoints in
+  // the range are returned.
+  //
+  // A `resume_token` that resumes in the middle of a checkpoint must name a
+  // checkpoint that matches the filter, or the request fails with
+  // `INVALID_ARGUMENT`. That checkpoint counts toward `options.limit` like
+  // any other.
+  optional sui.rpc.v2.TransactionFilter filter = 4;
+
+  // Optional cursor-bounded query options, as for
+  // `sui.rpc.v2.ListCheckpointsRequest.options`. The items are checkpoints:
+  // `after` and `before` are checkpoint cursors interchangeable with those of
+  // `ListCheckpoints`, and `limit` counts complete checkpoints, so a listing
+  // never ends partway through a checkpoint. If unspecified, reads in
+  // ascending order with the default item limit. The server enforces a
+  // maximum item limit and silently coerces larger values down to it. To
+  // paginate, pass the last received `Watermark.cursor` as `options.after`
+  // (ascending) or `options.before` (descending) on the next request.
+  optional sui.rpc.v2.QueryOptions options = 5;
+
+  // Optional. A `resume_token` from an earlier `ListCheckpointPartsResponse`
+  // or `SubscribeCheckpointPartsResponse`, to continue from exactly where
+  // that frame left off: at the next checkpoint, or at the next part of a
+  // checkpoint it was partway through. Resume with the same `read_mask`,
+  // `filter` and `options.ordering` as the stream the token came from (see
+  // `GetCheckpointPartsRequest.resume_token`).
+  //
+  // A token takes the place of the start bound in the listing's direction:
+  // a request that sets both `resume_token` and `options.after` when
+  // ascending, or `options.before` when descending, fails with
+  // `INVALID_ARGUMENT`. The far cursor bound and the checkpoint range still
+  // apply. The request also fails with `INVALID_ARGUMENT` when the token was
+  // issued for the other ordering, or when it resumes partway through a
+  // checkpoint outside the request's bounds. A descending request whose
+  // token names a checkpoint above the latest indexed checkpoint fails with
+  // `OUT_OF_RANGE` and reason `ABOVE_LATEST_AVAILABLE` (bound "cursor").
+  //
+  // When the stream resumes partway through a checkpoint, the fields set
+  // only on part 0 are not sent again (see
+  // `GetCheckpointPartsRequest.resume_token`).
+  optional bytes resume_token = 6;
+}
+
+// Response message for LedgerService.ListCheckpointParts.
+//
+// Every frame carries a `watermark` and a `resume_token`. A frame with
+// `part` set delivers one part of a matching checkpoint; a frame without it
+// reports scan progress or terminal completion. Watermarks never regress in
+// the requested ordering but may repeat.
+//
+// `end` is set exactly once, on the final frame of a successful stream. For
+// `QUERY_END_REASON_ITEM_LIMIT`, that frame also carries the last part (with
+// `is_last` set) of the final checkpoint. For every other end reason, the
+// final frame has no `part`.
+message ListCheckpointPartsResponse {
+  // One part of a matching checkpoint. Unset on frames that only report
+  // progress or the end of the stream.
+  optional CheckpointPart part = 1;
+
+  // Progress watermark as of this frame, at checkpoint granularity, with the
+  // semantics of `sui.rpc.v2.ListCheckpointsResponse.watermark`. Present on
+  // every frame. While a checkpoint's parts are being sent, the watermark
+  // stays at the resume point from before that checkpoint's first part, so
+  // resuming from it reads the whole checkpoint again. On the frame carrying
+  // the checkpoint's last part (`is_last` true) it moves past the checkpoint
+  // in the listing's direction. Frames without a `part` move it past
+  // checkpoints that do not match.
+  optional sui.rpc.v2.Watermark watermark = 2;
+
+  // Token to resume the listing right after this frame. Present on every
+  // frame.
+  //
+  // A token from a frame whose `part` is not the last of its checkpoint
+  // resumes partway through that checkpoint, and the resumed stream does not
+  // resend the fields set only on part 0. Use such a token to reconnect a
+  // broken stream while still holding what it delivered. To record a restart
+  // point that does not depend on earlier parts, keep only tokens from
+  // frames whose `part` has `is_last` set, or that carry no `part`.
+  //
+  // When an ascending request's `resume_token` names a checkpoint above the
+  // latest indexed checkpoint, the stream's only frame has no `part`, ends
+  // the stream with `QUERY_END_REASON_LEDGER_TIP`, and returns the request's
+  // `resume_token` unchanged, so the same request can be retried later.
+  optional bytes resume_token = 3;
+
+  // Set exactly once, on the final frame of a successful query stream.
+  optional sui.rpc.v2.QueryEnd end = 4;
+}
