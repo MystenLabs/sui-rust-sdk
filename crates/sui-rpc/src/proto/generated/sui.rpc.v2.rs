@@ -1196,41 +1196,54 @@ pub enum ErrorReason {
     ///
     /// It carries no metadata.
     VersionNotRetained = 10,
-    /// The checkpoint, rendered for the request's `read_mask`, is larger than
-    /// the largest single response message this server sends. `GetCheckpoint`,
-    /// `ListCheckpoints` and `SubscribeCheckpoints` return this with
-    /// `RESOURCE_EXHAUSTED`. A `ListCheckpoints` stream first delivers the
-    /// checkpoints before the one that is too large, then a frame without a
-    /// checkpoint whose watermark resumes at it; a `SubscribeCheckpoints`
-    /// stream ends with this error rather than skip the checkpoint.
+    /// A single response message, rendered for the request's `read_mask`, would
+    /// be larger than the largest response message this server sends. Returned
+    /// with `RESOURCE_EXHAUSTED` by RPCs that send each item in one message: the
+    /// checkpoint RPCs `GetCheckpoint`, `ListCheckpoints` and
+    /// `SubscribeCheckpoints`, and the transaction and batch RPCs such as
+    /// `GetTransaction`, `BatchGetTransactions`, `ListTransactions` and
+    /// `SubscribeTransactions`.
     ///
-    /// A checkpoint's size does not change, so requesting the same checkpoint
-    /// with the same `read_mask` fails the same way on this server. To read the
-    /// checkpoint, narrow `read_mask` (for example to `summary,signature`), or
-    /// read it in bounded-size parts with
-    /// `sui.rpc.v2beta.LedgerService` `GetCheckpointParts` or
-    /// `ListCheckpointParts`, or `sui.rpc.v2beta.SubscriptionService`
-    /// `SubscribeCheckpointParts`.
+    /// A `List*` stream first delivers the items before the one that is too
+    /// large, then a frame without an item whose watermark resumes at it, and
+    /// then fails with this error. A `Subscribe*` stream ends with this error
+    /// rather than skip the item.
+    ///
+    /// An item's size does not change, so requesting the same item with the
+    /// same `read_mask` fails the same way on this server. To read it:
+    ///
+    /// * Narrow `read_mask`: for example, request a checkpoint's
+    ///   `summary,signature` only, or leave out `objects` or `events` and fetch
+    ///   them separately with `BatchGetObjects` or `ListEvents`.
+    /// * For a `BatchGet*` request, ask for fewer items per request.
+    /// * For a checkpoint, read it in bounded-size parts with
+    ///   `sui.rpc.v2beta.LedgerService` `GetCheckpointParts` or
+    ///   `ListCheckpointParts`, or `sui.rpc.v2beta.SubscriptionService`
+    ///   `SubscribeCheckpointParts`.
     ///
     /// Example of an ErrorInfo for checkpoint 1205 from a server whose message
     /// limit is 128 MiB:
     ///
     /// ```text
-    /// { "reason": "CHECKPOINT_TOO_LARGE",
+    /// { "reason": "RESPONSE_TOO_LARGE",
     ///    "domain": "sui.io",
     ///    "metadata": {
-    ///      "sequenceNumber": "1205",
+    ///      "checkpoint": "1205",
     ///      "maxMessageBytes": "134217728"
     ///    }
     /// }
     /// ```
     ///
-    /// Metadata, as decimal strings:
+    /// Metadata:
     ///
-    /// * `sequenceNumber`: the checkpoint's sequence number.
     /// * `maxMessageBytes`: the server's limit on the size of a single response
-    ///   message, in bytes.
-    CheckpointTooLarge = 11,
+    ///   message, in bytes, as a decimal string. Always present.
+    /// * `checkpoint`: the sequence number of the checkpoint that is too large,
+    ///   or that contains the transaction that is too large, as a decimal
+    ///   string. Set by the checkpoint RPCs; transaction RPCs may set it.
+    /// * `transaction`: the digest of the transaction that is too large, in
+    ///   Base58. Set when a single transaction exceeds the limit.
+    ResponseTooLarge = 11,
 }
 impl ErrorReason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -1250,7 +1263,7 @@ impl ErrorReason {
             Self::NotServedHere => "NOT_SERVED_HERE",
             Self::NotReady => "NOT_READY",
             Self::VersionNotRetained => "VERSION_NOT_RETAINED",
-            Self::CheckpointTooLarge => "CHECKPOINT_TOO_LARGE",
+            Self::ResponseTooLarge => "RESPONSE_TOO_LARGE",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -1267,7 +1280,7 @@ impl ErrorReason {
             "NOT_SERVED_HERE" => Some(Self::NotServedHere),
             "NOT_READY" => Some(Self::NotReady),
             "VERSION_NOT_RETAINED" => Some(Self::VersionNotRetained),
-            "CHECKPOINT_TOO_LARGE" => Some(Self::CheckpointTooLarge),
+            "RESPONSE_TOO_LARGE" => Some(Self::ResponseTooLarge),
             _ => None,
         }
     }
@@ -3202,7 +3215,7 @@ pub mod get_transaction_result {
 ///
 /// A checkpoint too large to send in one message for the requested
 /// `read_mask` fails with `RESOURCE_EXHAUSTED` and reason
-/// `CHECKPOINT_TOO_LARGE`.
+/// `RESPONSE_TOO_LARGE`.
 #[non_exhaustive]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetCheckpointRequest {
@@ -3280,7 +3293,7 @@ pub struct GetProtocolConfigResponse {
 ///
 /// A checkpoint too large to send in one message for the requested
 /// `read_mask` ends the stream with `RESOURCE_EXHAUSTED` and reason
-/// `CHECKPOINT_TOO_LARGE`. Before the error, the stream delivers the
+/// `RESPONSE_TOO_LARGE`. Before the error, the stream delivers the
 /// checkpoints before it and then a frame without a checkpoint whose
 /// watermark resumes at it.
 #[non_exhaustive]
@@ -9524,7 +9537,7 @@ pub mod state_service_server {
 ///
 /// A checkpoint too large to send in one message for the requested
 /// `read_mask` ends the stream with `RESOURCE_EXHAUSTED` and reason
-/// `CHECKPOINT_TOO_LARGE`.
+/// `RESPONSE_TOO_LARGE`.
 #[derive(Eq, Hash)]
 #[non_exhaustive]
 #[derive(Clone, PartialEq, ::prost::Message)]

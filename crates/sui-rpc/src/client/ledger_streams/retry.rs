@@ -42,8 +42,8 @@ pub(super) enum RequestBounds {
 /// Classifies failures eligible for automatic retry.
 ///
 /// `Unavailable`, `DeadlineExceeded`, `ResourceExhausted`, and `Aborted` are retried, except a
-/// `ResourceExhausted` with the [`ErrorReason::CheckpointTooLarge`] reason: a checkpoint's size does
-/// not change, so the same request fails the same way on every attempt.
+/// `ResourceExhausted` with the [`ErrorReason::ResponseTooLarge`] reason: an item's size does not
+/// change, so the same request fails the same way on every attempt.
 ///
 /// `Cancelled` and `Unknown` use two heuristics based on where the error was observed:
 /// - During `Dispatch` (initiating the RPC), server-sent `Cancelled` and `Unknown` are
@@ -68,18 +68,18 @@ fn transient(status: &Status, phase: FailurePhase, bounds: RequestBounds) -> boo
     let dispatch_transient = matches!(
         status.code(),
         Code::Unavailable | Code::DeadlineExceeded | Code::ResourceExhausted | Code::Aborted
-    ) && !checkpoint_too_large(status);
+    ) && !response_too_large(status);
     let reset_code = matches!(status.code(), Code::Cancelled | Code::Unknown);
     let transport_reset = reset_code && (phase == FailurePhase::Body || status.source().is_some());
     dispatch_transient || transport_reset || above_latest_available_is_transient(status, bounds)
 }
 
 /// Whether `status` is a `ResourceExhausted` whose status details carry an `ErrorInfo` with reason
-/// [`ErrorReason::CheckpointTooLarge`].
-fn checkpoint_too_large(status: &Status) -> bool {
+/// [`ErrorReason::ResponseTooLarge`].
+fn response_too_large(status: &Status) -> bool {
     status.code() == Code::ResourceExhausted
         && sui_error_infos(status)
-            .any(|error_info| error_info.reason == ErrorReason::CheckpointTooLarge.as_str_name())
+            .any(|error_info| error_info.reason == ErrorReason::ResponseTooLarge.as_str_name())
 }
 
 /// Whether `status` is an `OutOfRange` whose status details carry an `ErrorInfo` with reason
@@ -286,12 +286,9 @@ mod tests {
     }
 
     #[test]
-    fn checkpoint_too_large_is_terminal_in_both_phases() {
-        let status = status_with_reason(
-            Code::ResourceExhausted,
-            ErrorReason::CheckpointTooLarge,
-            None,
-        );
+    fn response_too_large_is_terminal_in_both_phases() {
+        let status =
+            status_with_reason(Code::ResourceExhausted, ErrorReason::ResponseTooLarge, None);
         for bounds in [CALLER, SERVER] {
             assert!(!transient(&status, FailurePhase::Dispatch, bounds));
             assert!(!transient(&status, FailurePhase::Body, bounds));
@@ -299,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn resource_exhausted_without_checkpoint_too_large_is_transient() {
+    fn resource_exhausted_without_response_too_large_is_transient() {
         let status = Status::resource_exhausted("rate limited");
         assert!(transient(&status, FailurePhase::Dispatch, CALLER));
         assert!(transient(&status, FailurePhase::Body, CALLER));

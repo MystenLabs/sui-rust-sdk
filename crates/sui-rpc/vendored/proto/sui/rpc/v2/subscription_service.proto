@@ -68,7 +68,7 @@ service SubscriptionService {
 //
 // A checkpoint too large to send in one message for the requested
 // `read_mask` ends the stream with `RESOURCE_EXHAUSTED` and reason
-// `CHECKPOINT_TOO_LARGE`.
+// `RESPONSE_TOO_LARGE`.
 message SubscribeCheckpointsRequest {
   // Optional. Mask for specifying which parts of the Checkpoint should be
   // returned (e.g. summary, contents, signatures). `cursor` is always

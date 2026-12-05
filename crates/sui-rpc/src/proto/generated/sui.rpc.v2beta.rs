@@ -379,7 +379,7 @@ pub mod ledger_service_client {
     /// These RPCs serve the same checkpoints as `sui.rpc.v2.LedgerService`
     /// `GetCheckpoint` and `ListCheckpoints`, but deliver each checkpoint as a
     /// sequence of `CheckpointPart` messages, so a checkpoint too large for one
-    /// message can still be read (see `sui.rpc.v2.ErrorReason.CHECKPOINT_TOO_LARGE`
+    /// message can still be read (see `sui.rpc.v2.ErrorReason.RESPONSE_TOO_LARGE`
     /// and, for client receive limits, `CheckpointPart`).
     ///
     /// Two kinds of resume point:
@@ -592,7 +592,7 @@ pub mod ledger_service_server {
     /// These RPCs serve the same checkpoints as `sui.rpc.v2.LedgerService`
     /// `GetCheckpoint` and `ListCheckpoints`, but deliver each checkpoint as a
     /// sequence of `CheckpointPart` messages, so a checkpoint too large for one
-    /// message can still be read (see `sui.rpc.v2.ErrorReason.CHECKPOINT_TOO_LARGE`
+    /// message can still be read (see `sui.rpc.v2.ErrorReason.RESPONSE_TOO_LARGE`
     /// and, for client receive limits, `CheckpointPart`).
     ///
     /// Two kinds of resume point:

@@ -10317,7 +10317,7 @@ impl serde::Serialize for ErrorReason {
             Self::NotServedHere => "NOT_SERVED_HERE",
             Self::NotReady => "NOT_READY",
             Self::VersionNotRetained => "VERSION_NOT_RETAINED",
-            Self::CheckpointTooLarge => "CHECKPOINT_TOO_LARGE",
+            Self::ResponseTooLarge => "RESPONSE_TOO_LARGE",
         };
         serializer.serialize_str(variant)
     }
@@ -10340,7 +10340,7 @@ impl<'de> serde::Deserialize<'de> for ErrorReason {
             "NOT_SERVED_HERE",
             "NOT_READY",
             "VERSION_NOT_RETAINED",
-            "CHECKPOINT_TOO_LARGE",
+            "RESPONSE_TOO_LARGE",
         ];
         struct GeneratedVisitor;
         impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
@@ -10397,7 +10397,7 @@ impl<'de> serde::Deserialize<'de> for ErrorReason {
                     "NOT_SERVED_HERE" => Ok(ErrorReason::NotServedHere),
                     "NOT_READY" => Ok(ErrorReason::NotReady),
                     "VERSION_NOT_RETAINED" => Ok(ErrorReason::VersionNotRetained),
-                    "CHECKPOINT_TOO_LARGE" => Ok(ErrorReason::CheckpointTooLarge),
+                    "RESPONSE_TOO_LARGE" => Ok(ErrorReason::ResponseTooLarge),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }
