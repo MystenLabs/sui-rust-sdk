@@ -158,9 +158,11 @@ message ListCheckpointPartsRequest {
   // `INVALID_ARGUMENT`. The far cursor bound and the checkpoint range still
   // apply. The request also fails with `INVALID_ARGUMENT` when the token was
   // issued for the other ordering, or when it resumes partway through a
-  // checkpoint outside the request's bounds. A descending request whose
-  // token names a checkpoint above the latest indexed checkpoint fails with
-  // `OUT_OF_RANGE` and reason `ABOVE_LATEST_AVAILABLE` (bound "cursor").
+  // checkpoint outside the request's bounds. A descending request with
+  // `end_checkpoint` unset whose token names a checkpoint above the latest
+  // indexed checkpoint fails with `OUT_OF_RANGE` and reason
+  // `ABOVE_LATEST_AVAILABLE` (bound "cursor"), as a `before` cursor does in
+  // `ListCheckpoints`.
   //
   // When the stream resumes partway through a checkpoint, the fields set
   // only on part 0 are not sent again (see
