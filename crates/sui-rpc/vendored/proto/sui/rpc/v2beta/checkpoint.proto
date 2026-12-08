@@ -17,11 +17,13 @@ import "sui/rpc/v2/signature.proto";
 // The server splits each checkpoint into a sequence of parts, each aimed at a
 // bounded target size of a few MiB. A part packs as many consecutive complete
 // transactions as fit within the target, each with its `contents` entry and
-// its objects. Most checkpoints fit in one part, with `part_index` 0 and
-// `is_last` set. A part that carries a single large object can exceed the
-// target by far (tens of MiB), and even a part within the target can exceed
-// the 4 MiB default receive limit of common gRPC clients, so set the client's
-// maximum receive message size well above it (for example, 128 MiB).
+// its objects, and can end earlier once the request has read the server's
+// per-request read budget from storage. Most checkpoints fit in one part,
+// with `part_index` 0 and `is_last` set. A part that carries a single large
+// object can exceed the target by far (tens of MiB), and even a part within
+// the target can exceed the 4 MiB default receive limit of common gRPC
+// clients, so set the client's maximum receive message size well above it
+// (for example, 128 MiB).
 //
 // Field names and numbers 1-7 match `sui.rpc.v2.Checkpoint`, and the fields
 // of the nested `CheckpointContentsPart` match `sui.rpc.v2.CheckpointContents`.
@@ -50,7 +52,8 @@ import "sui/rpc/v2/signature.proto";
 // Transactions too large for one part: every part is either a batch of
 // complete transactions, or one part of a sequence that carries a single
 // transaction too large for one part, never both. Only a transaction whose
-// own events or objects do not fit in one part is sent this way:
+// own events or objects do not fit in one part, or whose objects the
+// request's read budget stops partway, is sent this way:
 //
 // - The transactions before it are sent in an earlier part, so the part that
 //   starts it has exactly one entry in `transactions` (when `read_mask`
