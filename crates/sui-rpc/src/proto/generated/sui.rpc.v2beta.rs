@@ -296,11 +296,12 @@ pub struct ListCheckpointPartsRequest {
     /// unspecified, reads in ascending order with the default item limit. The
     /// server enforces a maximum item limit and silently coerces larger values
     /// down to it. To paginate, pass the final frame's `resume_token` as
-    /// `resume_token` on the next request. Passing the last received
-    /// `Watermark.cursor` as `options.after` (ascending) or `options.before`
-    /// (descending) also continues the listing, but after a listing that ended
-    /// partway through a checkpoint (see `ListCheckpointPartsResponse`) it reads
-    /// that checkpoint again from its first part.
+    /// `resume_token` on the next request. A `Watermark.cursor` passed as
+    /// `options.after` (ascending) or `options.before` (descending) resumes at
+    /// the start of a checkpoint: after a listing that ended partway through a
+    /// checkpoint (see `ListCheckpointPartsResponse`), it reads that checkpoint
+    /// again from its first part, and a checkpoint larger than the read budget
+    /// then stops at the same part on every request and never completes.
     #[prost(message, optional, tag = "5")]
     pub options: ::core::option::Option<super::v2::QueryOptions>,
     /// Optional. A `resume_token` from an earlier `ListCheckpointPartsResponse`
@@ -402,16 +403,17 @@ pub mod ledger_service_client {
     ///
     /// Two kinds of resume point:
     ///
-    /// * Checkpoint cursors (`Watermark.cursor`, passed back in `QueryOptions`)
-    ///  work at checkpoint granularity and are interchangeable with those of
-    ///  `sui.rpc.v2.LedgerService.ListCheckpoints`. Use them to page through
-    ///  checkpoints.
     /// * `resume_token` marks the point a frame left off: either the start of
     ///  the next checkpoint, or the next part of a checkpoint the stream was
-    ///  partway through, so a client whose stream breaks mid-checkpoint can
-    ///  continue from the next part instead of starting the checkpoint over.
-    ///  Tokens are opaque: pass them back unchanged and never inspect or compare
-    ///  them.
+    ///  partway through. Use it to page through a listing and to continue a
+    ///  stream that broke or that the server ended early. Tokens are opaque:
+    ///  pass them back unchanged and never inspect or compare them.
+    /// * Checkpoint cursors (`Watermark.cursor`, passed back in `QueryOptions`)
+    ///  work at checkpoint granularity and are interchangeable with those of
+    ///  `sui.rpc.v2.LedgerService.ListCheckpoints`. Use them to start a listing
+    ///  at a checkpoint. A cursor resumes at the start of a checkpoint, so
+    ///  paging by cursor never completes a checkpoint larger than one request's
+    ///  read budget (see `ListCheckpointPartsResponse`).
     #[derive(Debug, Clone)]
     pub struct LedgerServiceClient<T> {
         inner: tonic::client::Grpc<T>,
@@ -619,16 +621,17 @@ pub mod ledger_service_server {
     ///
     /// Two kinds of resume point:
     ///
-    /// * Checkpoint cursors (`Watermark.cursor`, passed back in `QueryOptions`)
-    ///  work at checkpoint granularity and are interchangeable with those of
-    ///  `sui.rpc.v2.LedgerService.ListCheckpoints`. Use them to page through
-    ///  checkpoints.
     /// * `resume_token` marks the point a frame left off: either the start of
     ///  the next checkpoint, or the next part of a checkpoint the stream was
-    ///  partway through, so a client whose stream breaks mid-checkpoint can
-    ///  continue from the next part instead of starting the checkpoint over.
-    ///  Tokens are opaque: pass them back unchanged and never inspect or compare
-    ///  them.
+    ///  partway through. Use it to page through a listing and to continue a
+    ///  stream that broke or that the server ended early. Tokens are opaque:
+    ///  pass them back unchanged and never inspect or compare them.
+    /// * Checkpoint cursors (`Watermark.cursor`, passed back in `QueryOptions`)
+    ///  work at checkpoint granularity and are interchangeable with those of
+    ///  `sui.rpc.v2.LedgerService.ListCheckpoints`. Use them to start a listing
+    ///  at a checkpoint. A cursor resumes at the start of a checkpoint, so
+    ///  paging by cursor never completes a checkpoint larger than one request's
+    ///  read budget (see `ListCheckpointPartsResponse`).
     #[derive(Debug)]
     pub struct LedgerServiceServer<T> {
         inner: Arc<T>,
@@ -926,7 +929,8 @@ pub mod subscription_service_client {
     ///   was partway through a checkpoint (its last `part` did not have
     ///   `is_last` set), either discard that incomplete checkpoint and read it
     ///   again from part 0 on the new subscription, or finish it with
-    ///   `GetCheckpointParts` and the last `resume_token` received, then skip
+    ///   `GetCheckpointParts`, passing the last `resume_token` received and then
+    ///   the last one each call returns until a part has `is_last` set, and skip
     ///   that checkpoint's frames on the new subscription too.
     /// 1. Otherwise, replay the gap with `ListCheckpointParts`, passing the last
     ///   `resume_token` received, the subscription's `read_mask` and `filter`,
@@ -1110,7 +1114,8 @@ pub mod subscription_service_server {
     ///   was partway through a checkpoint (its last `part` did not have
     ///   `is_last` set), either discard that incomplete checkpoint and read it
     ///   again from part 0 on the new subscription, or finish it with
-    ///   `GetCheckpointParts` and the last `resume_token` received, then skip
+    ///   `GetCheckpointParts`, passing the last `resume_token` received and then
+    ///   the last one each call returns until a part has `is_last` set, and skip
     ///   that checkpoint's frames on the new subscription too.
     /// 1. Otherwise, replay the gap with `ListCheckpointParts`, passing the last
     ///   `resume_token` received, the subscription's `read_mask` and `filter`,
