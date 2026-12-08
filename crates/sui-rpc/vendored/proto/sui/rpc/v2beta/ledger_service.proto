@@ -34,7 +34,9 @@ service LedgerService {
   // Get one checkpoint as a stream of parts.
   //
   // The stream sends the checkpoint's parts in order and ends after the part
-  // with `is_last` set.
+  // with `is_last` set. A server bounds the bytes one request reads from
+  // storage, so a stream can also end successfully after an earlier part;
+  // continue with a new request whose `resume_token` is that part's token.
   rpc GetCheckpointParts(GetCheckpointPartsRequest) returns (stream GetCheckpointPartsResponse);
 
   // List checkpoints matching the provided filters, each as a stream of
@@ -137,12 +139,15 @@ message ListCheckpointPartsRequest {
   // Optional cursor-bounded query options, as for
   // `sui.rpc.v2.ListCheckpointsRequest.options`. The items are checkpoints:
   // `after` and `before` are checkpoint cursors interchangeable with those of
-  // `ListCheckpoints`, and `limit` counts complete checkpoints, so a listing
-  // never ends partway through a checkpoint. If unspecified, reads in
-  // ascending order with the default item limit. The server enforces a
-  // maximum item limit and silently coerces larger values down to it. To
-  // paginate, pass the last received `Watermark.cursor` as `options.after`
-  // (ascending) or `options.before` (descending) on the next request.
+  // `ListCheckpoints`, and `limit` counts complete checkpoints. If
+  // unspecified, reads in ascending order with the default item limit. The
+  // server enforces a maximum item limit and silently coerces larger values
+  // down to it. To paginate, pass the final frame's `resume_token` as
+  // `resume_token` on the next request. Passing the last received
+  // `Watermark.cursor` as `options.after` (ascending) or `options.before`
+  // (descending) also continues the listing, but after a listing that ended
+  // partway through a checkpoint (see `ListCheckpointPartsResponse`) it reads
+  // that checkpoint again from its first part.
   optional sui.rpc.v2.QueryOptions options = 5;
 
   // Optional. A `resume_token` from an earlier `ListCheckpointPartsResponse`
@@ -178,9 +183,14 @@ message ListCheckpointPartsRequest {
 // the requested ordering but may repeat.
 //
 // `end` is set exactly once, on the final frame of a successful stream. For
-// `QUERY_END_REASON_ITEM_LIMIT`, that frame also carries the last part (with
-// `is_last` set) of the final checkpoint. For every other end reason, the
-// final frame has no `part`.
+// `QUERY_END_REASON_ITEM_LIMIT`, that frame also carries a part. A listing
+// ends with `QUERY_END_REASON_ITEM_LIMIT` when it completes `options.limit`
+// checkpoints, and also once the request has read the server's per-request
+// read budget from storage. The read budget can stop a listing partway
+// through a checkpoint: the final part then has `is_last` unset, and only the
+// final frame's `resume_token` continues from it, since its `watermark` still
+// precedes the checkpoint. For every other end reason, the final frame has no
+// `part`.
 message ListCheckpointPartsResponse {
   // One part of a matching checkpoint. Unset on frames that only report
   // progress or the end of the stream.
