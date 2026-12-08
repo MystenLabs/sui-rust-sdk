@@ -11,6 +11,9 @@ import "sui/rpc/v2/signature_scheme.proto";
 
 // A signature from a user.
 message UserSignature {
+  reserved 7;
+  reserved "zklogin_v2";
+
   // This signature serialized as as BCS.
   //
   // When provided as input this will support both the form that is length
@@ -102,6 +105,9 @@ message MultisigAggregatedSignature {
 
 // A signature from a member of a multisig committee.
 message MultisigMemberSignature {
+  reserved 5;
+  reserved "zklogin_v2";
+
   // The signature scheme of this signature.
   optional SignatureScheme scheme = 1;
 

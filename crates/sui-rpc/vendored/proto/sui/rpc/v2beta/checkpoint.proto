@@ -1,0 +1,197 @@
+// Copyright (c) Mysten Labs, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package sui.rpc.v2beta;
+
+import "sui/rpc/v2/checkpoint_contents.proto";
+import "sui/rpc/v2/checkpoint_summary.proto";
+import "sui/rpc/v2/event.proto";
+import "sui/rpc/v2/executed_transaction.proto";
+import "sui/rpc/v2/object.proto";
+import "sui/rpc/v2/signature.proto";
+
+// One part of a checkpoint, delivered by the streaming checkpoint parts RPCs.
+//
+// The server splits each checkpoint into a sequence of parts, each aimed at a
+// bounded target size of a few MiB. A part packs as many consecutive complete
+// transactions as fit within the target, each with its `contents` entry and
+// its objects, and can end earlier once the request has read the server's
+// per-request read budget from storage. Most checkpoints fit in one part,
+// with `part_index` 0 and `is_last` set. A part that carries a single large
+// object can exceed the target by far (tens of MiB), and even a part within
+// the target can exceed the 4 MiB default receive limit of common gRPC
+// clients, so set the client's maximum receive message size well above it
+// (for example, 128 MiB).
+//
+// Field names and numbers 1-7 match `sui.rpc.v2.Checkpoint`, and the fields
+// of the nested `CheckpointContentsPart` match `sui.rpc.v2.CheckpointContents`.
+// `read_mask` paths over them work as they do for `Checkpoint`, except for
+// the monolithic BCS fields, which parts never carry:
+//
+// - `transactions.events.bcs` is never returned. Masks that reach it only
+//   through a parent path (`*`, `transactions`, `transactions.events`)
+//   succeed and omit it; a mask that names it explicitly fails with
+//   `INVALID_ARGUMENT`.
+// - `CheckpointContentsPart` has no `bcs` field, so `contents` and `*`
+//   select its other fields, and a mask naming `contents.bcs` fails with
+//   `INVALID_ARGUMENT`.
+//
+// `sequence_number` and the framing fields (8-15) are not subject to
+// `read_mask`: they are populated whenever they apply.
+//
+// Ordering: the parts of a checkpoint arrive in ascending `part_index` order
+// (0, 1, ...), and `transactions` and `contents.transactions` arrive across
+// those parts in the order the checkpoint lists them, even when
+// `ListCheckpointParts` lists checkpoints in `ORDERING_DESCENDING`. Fields
+// that describe the whole checkpoint (`digest`, `summary`, `signature`,
+// `total_transactions`, `first_tx_sequence_number`, `contents.version` and
+// `contents.digest`) are set only on part 0.
+//
+// Transactions too large for one part: every part is either a batch of
+// complete transactions, or one part of a sequence that carries a single
+// transaction too large for one part, never both. Only a transaction whose
+// own events or objects do not fit in one part, or whose objects the
+// request's read budget stops partway, is sent this way:
+//
+// - The transactions before it are sent in an earlier part, so the part that
+//   starts it has exactly one entry in `transactions` (when `read_mask`
+//   selects `transactions`).
+// - The continuation parts after it carry no `transactions` and no
+//   `contents`, only the rest of its events or objects, as described below.
+// - Once it is complete, the transactions after it are again packed together
+//   into batches, starting in a new part.
+//
+// The rest of that transaction's events and objects continue as follows:
+//
+// - If its events continue (`events_continue`), the following parts carry
+//   the rest of its events in `continuation_events`, in emission order, until
+//   a part sets `events_continue` to false.
+// - If its objects continue (`objects_continue`), the following parts carry
+//   the rest of its objects in `objects`, in (`object_id`, `version`) order,
+//   until a part sets `objects_continue` to false.
+//
+// When both continue, all of its events are sent before any of its objects:
+// `objects` stays empty on every part of the transaction while
+// `events_continue` is true, and its objects follow once its events are
+// complete.
+message CheckpointPart {
+  // The height of this checkpoint. Set on every part.
+  optional uint64 sequence_number = 1;
+
+  // The digest of this checkpoint's `CheckpointSummary`. Set on part 0 when
+  // requested.
+  optional string digest = 2;
+
+  // The `CheckpointSummary` for this checkpoint. Set on part 0 when
+  // requested.
+  optional sui.rpc.v2.CheckpointSummary summary = 3;
+
+  // An aggregated quorum signature from the validator committee that
+  // certified this checkpoint. Set on part 0 when requested. Unset when a
+  // validator streams checkpoints it has built locally but that are not yet
+  // certified.
+  optional sui.rpc.v2.ValidatorAggregatedSignature signature = 4;
+
+  // The slice of this checkpoint's `CheckpointContents` that covers the same
+  // transactions as this part, starting at `first_tx_index`.
+  optional CheckpointContentsPart contents = 5;
+
+  // A contiguous slice of this checkpoint's transactions, in the order the
+  // checkpoint lists them: the entry at position `i` is the transaction at
+  // checkpoint-local index `first_tx_index + i`, which is also the value of
+  // its `transaction_index` when requested.
+  //
+  // `transactions.events.bcs` is never returned (see `CheckpointPart`);
+  // request `transactions.events.events`, and `transactions.events.digest`
+  // to verify them. `transactions.objects` is never populated: objects are
+  // delivered, deduplicated, in `objects`.
+  //
+  // A request for both `contents` and `transactions` can leave
+  // `transactions.signatures` out of `read_mask` and read the user signatures
+  // from `contents.transactions.signatures.bcs`, so that each signature is
+  // sent once, in one form.
+  repeated sui.rpc.v2.ExecutedTransaction transactions = 6;
+
+  // The set of objects referenced as inputs or produced as outputs by this
+  // part's transactions, or, on a part that continues a transaction's
+  // objects, the next of that transaction's objects. Objects are
+  // deduplicated within a part, in (`object_id`, `version`) order; an object
+  // used by transactions in different parts can appear in each of them.
+  //
+  // A request for `objects` without `transactions` still receives parts that
+  // each cover a contiguous range of the checkpoint's transactions; to tell
+  // which transactions a part's objects belong to, also request
+  // `transactions.digest`.
+  optional sui.rpc.v2.ObjectSet objects = 7;
+
+  // Zero-based index of this part within the checkpoint. Set on every part.
+  optional uint32 part_index = 8;
+
+  // True on the last part of the checkpoint and false on every part before
+  // it. Never true while `events_continue` or `objects_continue` is true. Set
+  // on every part.
+  optional bool is_last = 9;
+
+  // Zero-based checkpoint-local index of the first transaction in
+  // `transactions` and `contents.transactions`. Set when either is
+  // non-empty; unset on parts that carry neither, such as continuation
+  // parts, parts that carry only checkpoint-level fields, and the single
+  // part of a checkpoint with no transactions.
+  optional uint64 first_tx_index = 10;
+
+  // Total number of transactions in the checkpoint. Set on part 0.
+  optional uint64 total_transactions = 11;
+
+  // Global sequence number of the checkpoint's first transaction (index 0),
+  // equal to `summary.total_network_transactions - total_transactions`. Set
+  // on part 0.
+  optional uint64 first_tx_sequence_number = 12;
+
+  // True when more objects of the transaction this part carries or continues
+  // follow in the next parts (see `CheckpointPart`). It is reliable only on
+  // parts where `events_continue` is false: while a transaction's events
+  // still continue, it may be false even though the transaction's objects
+  // follow its events.
+  optional bool objects_continue = 13;
+
+  // The next events of the transaction whose events continue from an earlier
+  // part (see `events_continue`), in emission order. Set only on parts that
+  // continue a transaction's events, which carry no `transactions` and no
+  // `contents`. Its events carry the fields that `read_mask` selects under
+  // `transactions.events.events`; events continue only when the mask selects
+  // transaction events.
+  repeated sui.rpc.v2.Event continuation_events = 14;
+
+  // True when more events of the transaction this part carries or continues
+  // follow in the next parts, in `continuation_events` (see
+  // `CheckpointPart`).
+  optional bool events_continue = 15;
+}
+
+// The slice of a checkpoint's `CheckpointContents` that one `CheckpointPart`
+// carries.
+message CheckpointContentsPart {
+  // Field 1 is `bcs` in `sui.rpc.v2.CheckpointContents`; parts never carry
+  // the monolithic BCS form.
+  reserved 1;
+  reserved "bcs";
+
+  // The digest of the checkpoint's whole `CheckpointContents`, equal to
+  // `summary.content_digest`. Set on part 0 when requested.
+  optional string digest = 2;
+
+  // Version of the checkpoint's `CheckpointContents` (1 or 2). Set on part 0
+  // whenever any `contents` field is requested.
+  optional int32 version = 3;
+
+  // The entries for this part's transactions, in checkpoint order: the entry
+  // at position `i` is for the transaction at checkpoint-local index
+  // `CheckpointPart.first_tx_index + i`.
+  //
+  // Sub-paths of `signatures` in `read_mask` select which forms of each
+  // signature are returned; for example, `contents.transactions.signatures.bcs`
+  // returns only the BCS form.
+  repeated sui.rpc.v2.CheckpointedTransactionInfo transactions = 4;
+}
