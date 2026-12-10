@@ -1125,7 +1125,7 @@ mod tests {
         };
         let proto = SimpleSignature::from(simple.clone());
         assert_eq!(proto.scheme(), SignatureScheme::Secp384r1);
-        assert_eq!(proto.scheme, Some(8));
+        assert_eq!(proto.scheme, Some(9));
         assert_eq!(
             sui_sdk_types::SimpleSignature::try_from(&proto).unwrap(),
             simple

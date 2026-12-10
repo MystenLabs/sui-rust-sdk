@@ -7374,7 +7374,7 @@ pub enum SignatureScheme {
     Zklogin = 5,
     Passkey = 6,
     Mldsa65 = 7,
-    Secp384r1 = 8,
+    Secp384r1 = 9,
 }
 impl SignatureScheme {
     /// String value of the enum field names used in the ProtoBuf definition.

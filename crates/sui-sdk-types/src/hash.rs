@@ -162,9 +162,9 @@ impl crate::Secp384r1PublicKey {
     /// Derive an `Address` from this Public Key
     ///
     /// An `Address` can be derived from a `Secp384r1PublicKey` by hashing the bytes of the public
-    /// key prefixed with the Secp384r1 `SignatureScheme` flag (`0x08`).
+    /// key prefixed with the Secp384r1 `SignatureScheme` flag (`0x09`).
     ///
-    /// `hash( 0x08 || 49-byte secp384r1 public key)`
+    /// `hash( 0x09 || 49-byte secp384r1 public key)`
     ///
     /// ```
     /// use sui_sdk_types::Address;
@@ -173,7 +173,7 @@ impl crate::Secp384r1PublicKey {
     ///
     /// let public_key_bytes = [0; 49];
     /// let mut hasher = Hasher::new();
-    /// hasher.update([0x08]); // The SignatureScheme flag for Secp384r1 is `8`
+    /// hasher.update([0x09]); // The SignatureScheme flag for Secp384r1 is `9`
     /// hasher.update(public_key_bytes);
     /// let address = Address::new(hasher.finalize().into_inner());
     /// println!("Address: {}", address);

@@ -346,8 +346,8 @@ mod keypair {
         /// Decode a Bech32 `suiprivkey` string produced by the Sui CLI.
         ///
         /// The leading flag byte selects the scheme. Only the simple schemes
-        /// (Ed25519, Secp256k1, Secp256r1) are accepted, matching the
-        /// upstream `sui-types` parser.
+        /// (Ed25519, Secp256k1, Secp256r1, ML-DSA-65, Secp384r1) are accepted,
+        /// matching the upstream `sui-types` parser.
         pub fn from_suiprivkey(s: &str) -> Result<Self, SignatureError> {
             let (scheme, key) = crate::suipriv::decode(s)?;
             Self::from_flagged_key_bytes(scheme, key)
@@ -375,8 +375,8 @@ mod keypair {
         /// format used for entries of the Sui CLI's `sui.keystore` file.
         ///
         /// The leading flag byte selects the scheme. Only the simple schemes
-        /// (Ed25519, Secp256k1, Secp256r1) are accepted, matching the
-        /// upstream `sui-types` parser.
+        /// (Ed25519, Secp256k1, Secp256r1, ML-DSA-65, Secp384r1) are accepted,
+        /// matching the upstream `sui-types` parser.
         pub fn from_base64(s: &str) -> Result<Self, SignatureError> {
             let (scheme, key) = crate::suipriv::decode_base64(s)?;
             Self::from_flagged_key_bytes(scheme, key)
@@ -995,6 +995,17 @@ mod test {
     #[test]
     fn mldsa65_pem_der_unsupported() {
         let keypair = SimpleKeypair::from(MlDsa65PrivateKey::new([2; 32]));
+        keypair.to_der().unwrap_err();
+        keypair.to_pem().unwrap_err();
+
+        let verifying_key = keypair.verifying_key();
+        verifying_key.to_der().unwrap_err();
+        verifying_key.to_pem().unwrap_err();
+    }
+
+    #[test]
+    fn secp384r1_pem_der_unsupported() {
+        let keypair = SimpleKeypair::from(Secp384r1PrivateKey::new([1; 48]));
         keypair.to_der().unwrap_err();
         keypair.to_pem().unwrap_err();
 

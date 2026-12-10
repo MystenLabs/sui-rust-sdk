@@ -454,7 +454,7 @@ impl<'de> serde::Deserialize<'de> for SimpleSignature {
 /// zklogin-flag     = %x05
 /// passkey-flag     = %x06
 /// mldsa65-flag     = %x07
-/// secp384r1-flag   = %x08
+/// secp384r1-flag   = %x09
 /// ```
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
@@ -469,7 +469,7 @@ pub enum SignatureScheme {
     ZkLogin = 0x05,
     Passkey = 0x06,
     MlDsa65 = 0x07,
-    Secp384r1 = 0x08,
+    Secp384r1 = 0x09,
 }
 
 impl SignatureScheme {
@@ -499,7 +499,7 @@ impl SignatureScheme {
             0x05 => Ok(Self::ZkLogin),
             0x06 => Ok(Self::Passkey),
             0x07 => Ok(Self::MlDsa65),
-            0x08 => Ok(Self::Secp384r1),
+            0x09 => Ok(Self::Secp384r1),
             invalid => Err(InvalidSignatureScheme(invalid)),
         }
     }
@@ -911,29 +911,25 @@ mod serialization {
 
         #[test]
         fn secp384r1_fixture() {
-            // `0x08 || r || s || public key` for Sui's secp384r1 test vector:
+            // `0x09 || r || s || public key` for Sui's secp384r1 test vector:
             // secret key 0x0102..30 signing the TransactionData intent message
             // over the BCS bytes of "p384".
-            const SIGNATURE: &str = "CG+UQHc6SgeA1PmxzLq/5RqgYTCic/pWjspmwoq9dCgQYfBofh1kic+RndTCGMuxvAbLBHv054euBfoc68ys6SK7kOLLKSdK5O74uHZ1pnA/pjWVV5Fwx5bh+OzHrQvd8QPHbyKD3alc1JsO2ecz0pBEdONyFvEk4T0smrTPAQIcSa2cq7PQuXSZrvLwqzE/oCg=";
+            const SIGNATURE: &str = "CW+UQHc6SgeA1PmxzLq/5RqgYTCic/pWjspmwoq9dCgQYfBofh1kic+RndTCGMuxvAbLBHv054euBfoc68ys6SK7kOLLKSdK5O74uHZ1pnA/pjWVV5Fwx5bh+OzHrQvd8QPHbyKD3alc1JsO2ecz0pBEdONyFvEk4T0smrTPAQIcSa2cq7PQuXSZrvLwqzE/oCg=";
             let signature = UserSignature::from_base64(SIGNATURE).unwrap();
             let UserSignature::Simple(simple @ SimpleSignature::Secp384r1 { .. }) = &signature
             else {
                 panic!("expected a secp384r1 simple signature: {signature:?}");
             };
             assert_eq!(simple.scheme(), SignatureScheme::Secp384r1);
-            assert_eq!(
-                SignatureScheme::from_byte(0x08),
-                Ok(SignatureScheme::Secp384r1)
-            );
             assert_eq!(SignatureScheme::Secp384r1.name(), "secp384r1");
             assert_eq!(
                 simple.derive_address().to_string(),
-                "0x3afe846236a702e67412ff8203f99670b721a23aff328063a00df9a35524b3ba"
+                "0x1f96401f0b4d7129fba9e18567c228b098650f219383b2b07ca8c28b5cf6b21f"
             );
 
             let bytes = signature.to_bytes();
             assert_eq!(bytes.len(), 146);
-            assert_eq!(bytes[0], 0x08);
+            assert_eq!(bytes[0], 0x09);
             assert_eq!(signature.to_base64(), SIGNATURE);
 
             let json = serde_json::to_string(&signature).unwrap();

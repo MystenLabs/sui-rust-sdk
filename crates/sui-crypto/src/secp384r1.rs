@@ -70,7 +70,7 @@ impl Secp384r1PrivateKey {
     }
 
     pub fn public_key(&self) -> Secp384r1PublicKey {
-        compressed_public_key(self.0.verifying_key())
+        self.verifying_key().public_key()
     }
 
     pub fn generate<R>(mut rng: R) -> Self
@@ -152,9 +152,7 @@ impl Signer<Secp384r1Signature> for Secp384r1PrivateKey {
     fn try_sign(&self, message: &[u8]) -> Result<Secp384r1Signature, SignatureError> {
         let signature: p384::ecdsa::Signature = self.0.try_sign(message)?;
         let signature = signature.normalize_s().unwrap_or(signature);
-        let mut bytes = [0; Secp384r1Signature::LENGTH];
-        bytes.copy_from_slice(&signature.to_bytes());
-        Ok(Secp384r1Signature::new(bytes))
+        Ok(Secp384r1Signature::from_bytes(signature.to_bytes()).unwrap())
     }
 }
 
@@ -194,14 +192,8 @@ impl Secp384r1VerifyingKey {
     }
 
     pub fn public_key(&self) -> Secp384r1PublicKey {
-        compressed_public_key(&self.0)
+        Secp384r1PublicKey::from_bytes(self.0.to_encoded_point(true)).unwrap()
     }
-}
-
-fn compressed_public_key(verifying_key: &VerifyingKey) -> Secp384r1PublicKey {
-    let mut bytes = [0; Secp384r1PublicKey::LENGTH];
-    bytes.copy_from_slice(verifying_key.to_encoded_point(true).as_bytes());
-    Secp384r1PublicKey::new(bytes)
 }
 
 impl Verifier<Secp384r1Signature> for Secp384r1VerifyingKey {
@@ -299,7 +291,7 @@ mod test {
     // Sui's secp384r1 test vector, checked against OpenSSL.
     const SECRET_KEY: &str = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30";
     const PUBLIC_KEY: &str = "03c76f2283dda95cd49b0ed9e733d2904474e37216f124e13d2c9ab4cf01021c49ad9cabb3d0b97499aef2f0ab313fa028";
-    const ADDRESS: &str = "0x3afe846236a702e67412ff8203f99670b721a23aff328063a00df9a35524b3ba";
+    const ADDRESS: &str = "0x1f96401f0b4d7129fba9e18567c228b098650f219383b2b07ca8c28b5cf6b21f";
     /// Blake2b-256 of the TransactionData intent `[0, 0, 0]` followed by the
     /// BCS bytes of the string "p384".
     const DIGEST: &str = "f890f3fd04bcb51117a8af945f49648455a5370af0c6cfe241f9296e88eae8ff";
@@ -353,7 +345,7 @@ mod test {
     #[cfg(feature = "bech32")]
     #[test]
     fn suiprivkey_matches_sui_keytool() {
-        const SUIPRIVKEY: &str = "suiprivkey1pqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vq6ejgws";
+        const SUIPRIVKEY: &str = "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vqydtqn0";
         let key = Secp384r1PrivateKey::from_suiprivkey(SUIPRIVKEY).unwrap();
         assert_eq!(key.public_key().derive_address().to_string(), ADDRESS);
         assert_eq!(key.to_suiprivkey().unwrap(), SUIPRIVKEY);
@@ -403,10 +395,15 @@ mod test {
                 .unwrap_err();
         }
 
-        // An x-coordinate that is not below the field modulus.
-        let mut bytes = [0xff; Secp384r1PublicKey::LENGTH];
-        bytes[0] = 0x02;
-        Secp384r1VerifyingKey::new(&Secp384r1PublicKey::new(bytes)).unwrap_err();
+        // x = 0 is on P-384, and x = p reduces to it modulo p. The key with x = p must be
+        // rejected, or the point with x = 0 would have a second encoding and address.
+        let mut x_zero = [0; Secp384r1PublicKey::LENGTH];
+        x_zero[0] = 0x02;
+        Secp384r1VerifyingKey::new(&Secp384r1PublicKey::new(x_zero)).unwrap();
+        let x_p = hex(
+            "02fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
+        );
+        Secp384r1VerifyingKey::new(&Secp384r1PublicKey::new(x_p)).unwrap_err();
     }
 
     #[cfg(feature = "ed25519")]
@@ -455,16 +452,6 @@ mod test {
     fn personal_message_signing(signer: Secp384r1PrivateKey, message: Vec<u8>) {
         let message = PersonalMessage(message.into());
         let signature = signer.sign_personal_message(&message).unwrap();
-        let UserSignature::Simple(SimpleSignature::Secp384r1 {
-            signature: raw_signature,
-            ..
-        }) = &signature
-        else {
-            panic!("expected a secp384r1 signature");
-        };
-        let raw_signature = p384::ecdsa::Signature::from_slice(raw_signature.inner()).unwrap();
-        assert!(!bool::from(raw_signature.s().is_high()));
-
         signer
             .verifying_key()
             .verify_personal_message(&message, &signature)

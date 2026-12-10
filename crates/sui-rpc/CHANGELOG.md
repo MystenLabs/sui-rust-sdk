@@ -2,8 +2,11 @@
 
 ## Added
 
-- add `SignatureScheme.SECP384R1` (8) and convert secp384r1 signatures and
-  multisig members to and from sui-sdk-types
+- add `SignatureScheme.SECP384R1` (9) and convert secp384r1 signatures and
+  multisig members to and from sui-sdk-types. As in sui-apis, value 8 and
+  the `zklogin_v2` fields removed in [#355] are now reserved
+
+[#355]: https://github.com/MystenLabs/sui-rust-sdk/pull/355
 
 # [0.5.0] - 2026-12-01
 

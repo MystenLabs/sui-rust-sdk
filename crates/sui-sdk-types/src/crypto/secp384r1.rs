@@ -30,7 +30,7 @@ pub struct Secp384r1PublicKey(
 );
 
 impl Secp384r1PublicKey {
-    /// The length of an secp384r1 public key in bytes.
+    /// The length of a secp384r1 public key in bytes.
     pub const LENGTH: usize = 49;
 
     pub const fn new(bytes: [u8; Self::LENGTH]) -> Self {
@@ -141,7 +141,7 @@ pub struct Secp384r1Signature(
 );
 
 impl Secp384r1Signature {
-    /// The length of an secp384r1 signature key in bytes.
+    /// The length of a secp384r1 signature in bytes.
     pub const LENGTH: usize = 96;
 
     pub const fn new(bytes: [u8; Self::LENGTH]) -> Self {
