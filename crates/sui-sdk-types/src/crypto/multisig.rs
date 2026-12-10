@@ -8,6 +8,8 @@ use super::Secp256k1PublicKey;
 use super::Secp256k1Signature;
 use super::Secp256r1PublicKey;
 use super::Secp256r1Signature;
+use super::Secp384r1PublicKey;
+use super::Secp384r1Signature;
 use super::SignatureScheme;
 use super::zklogin::ZkLoginAuthenticator;
 use super::zklogin::ZkLoginPublicIdentifier;
@@ -30,12 +32,18 @@ const MAX_COMMITTEE_SIZE: usize = 10;
 /// multisig-member-public-key = ed25519-multisig-member-public-key /
 ///                              secp256k1-multisig-member-public-key /
 ///                              secp256r1-multisig-member-public-key /
-///                              zklogin-multisig-member-public-key
+///                              zklogin-multisig-member-public-key /
+///                              passkey-multisig-member-public-key /
+///                              mldsa65-multisig-member-public-key /
+///                              secp384r1-multisig-member-public-key
 ///
 /// ed25519-multisig-member-public-key   = %x00 ed25519-public-key
 /// secp256k1-multisig-member-public-key = %x01 secp256k1-public-key
 /// secp256r1-multisig-member-public-key = %x02 secp256r1-public-key
 /// zklogin-multisig-member-public-key   = %x03 zklogin-public-identifier
+/// passkey-multisig-member-public-key   = %x04 passkey-public-key
+/// mldsa65-multisig-member-public-key   = %x05 mldsa65-public-key
+/// secp384r1-multisig-member-public-key = %x06 secp384r1-public-key
 /// ```
 ///
 /// There is also a legacy encoding for this type defined as:
@@ -58,6 +66,7 @@ pub enum MultisigMemberPublicKey {
     ZkLogin(ZkLoginPublicIdentifier),
     Passkey(PasskeyPublicKey),
     MlDsa65(Box<MlDsa65PublicKey>),
+    Secp384r1(Secp384r1PublicKey),
 }
 
 /// A member in a multisig committee
@@ -389,6 +398,9 @@ fn validate_legacy_bitmap(
             MultisigMemberPublicKey::MlDsa65(_) => {
                 "mldsa65 member is not representable in legacy multisig"
             }
+            MultisigMemberPublicKey::Secp384r1(_) => {
+                "secp384r1 member is not representable in legacy multisig"
+            }
         };
         return Err(InvalidLegacyBitmapError(reason));
     }
@@ -419,12 +431,18 @@ impl std::error::Error for InvalidLegacyBitmapError {}
 /// multisig-member-signature = ed25519-multisig-member-signature /
 ///                             secp256k1-multisig-member-signature /
 ///                             secp256r1-multisig-member-signature /
-///                             zklogin-multisig-member-signature
+///                             zklogin-multisig-member-signature /
+///                             passkey-multisig-member-signature /
+///                             mldsa65-multisig-member-signature /
+///                             secp384r1-multisig-member-signature
 ///
 /// ed25519-multisig-member-signature   = %x00 ed25519-signature
 /// secp256k1-multisig-member-signature = %x01 secp256k1-signature
 /// secp256r1-multisig-member-signature = %x02 secp256r1-signature
 /// zklogin-multisig-member-signature   = %x03 zklogin-authenticator
+/// passkey-multisig-member-signature   = %x04 passkey-authenticator
+/// mldsa65-multisig-member-signature   = %x05 mldsa65-signature
+/// secp384r1-multisig-member-signature = %x06 secp384r1-signature
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
@@ -436,6 +454,7 @@ pub enum MultisigMemberSignature {
     ZkLogin(Box<ZkLoginAuthenticator>),
     Passkey(PasskeyAuthenticator),
     MlDsa65(Box<MlDsa65Signature>),
+    Secp384r1(Secp384r1Signature),
 }
 
 #[cfg(feature = "serde")]
@@ -498,6 +517,9 @@ mod serialization {
                 MultisigMemberPublicKey::MlDsa65(_) => Err(serde::ser::Error::custom(
                     "mldsa65 not supported in legacy multisig",
                 )),
+                MultisigMemberPublicKey::Secp384r1(_) => Err(serde::ser::Error::custom(
+                    "secp384r1 not supported in legacy multisig",
+                )),
             }
         }
     }
@@ -536,7 +558,8 @@ mod serialization {
                 | SignatureScheme::Bls12381
                 | SignatureScheme::ZkLogin
                 | SignatureScheme::Passkey
-                | SignatureScheme::MlDsa65 => {
+                | SignatureScheme::MlDsa65
+                | SignatureScheme::Secp384r1 => {
                     Err(serde::de::Error::custom("invalid public key type"))
                 }
             }
@@ -772,6 +795,7 @@ mod serialization {
         ZkLogin(ZkLoginPublicIdentifier),
         Passkey(PasskeyPublicKey),
         MlDsa65(Box<MlDsa65PublicKey>),
+        Secp384r1(Secp384r1PublicKey),
     }
 
     #[derive(serde_derive::Serialize, serde_derive::Deserialize)]
@@ -784,6 +808,7 @@ mod serialization {
         ZkLogin(ZkLoginPublicIdentifier),
         Passkey { public_key: PasskeyPublicKey },
         MlDsa65 { public_key: Box<MlDsa65PublicKey> },
+        Secp384r1 { public_key: Secp384r1PublicKey },
     }
 
     impl Serialize for MultisigMemberPublicKey {
@@ -821,6 +846,11 @@ mod serialization {
                             public_key: public_key.clone(),
                         }
                     }
+                    MultisigMemberPublicKey::Secp384r1(public_key) => {
+                        ReadableMemberPublicKey::Secp384r1 {
+                            public_key: *public_key,
+                        }
+                    }
                 };
                 readable.serialize(serializer)
             } else {
@@ -842,6 +872,9 @@ mod serialization {
                     }
                     MultisigMemberPublicKey::MlDsa65(public_key) => {
                         MemberPublicKey::MlDsa65(public_key.clone())
+                    }
+                    MultisigMemberPublicKey::Secp384r1(public_key) => {
+                        MemberPublicKey::Secp384r1(*public_key)
                     }
                 };
                 binary.serialize(serializer)
@@ -867,6 +900,9 @@ mod serialization {
                     ReadableMemberPublicKey::ZkLogin(public_id) => Self::ZkLogin(public_id),
                     ReadableMemberPublicKey::Passkey { public_key } => Self::Passkey(public_key),
                     ReadableMemberPublicKey::MlDsa65 { public_key } => Self::MlDsa65(public_key),
+                    ReadableMemberPublicKey::Secp384r1 { public_key } => {
+                        Self::Secp384r1(public_key)
+                    }
                 })
             } else {
                 let binary = MemberPublicKey::deserialize(deserializer)?;
@@ -877,6 +913,7 @@ mod serialization {
                     MemberPublicKey::ZkLogin(public_id) => Self::ZkLogin(public_id),
                     MemberPublicKey::Passkey(public_key) => Self::Passkey(public_key),
                     MemberPublicKey::MlDsa65(public_key) => Self::MlDsa65(public_key),
+                    MemberPublicKey::Secp384r1(public_key) => Self::Secp384r1(public_key),
                 })
             }
         }
@@ -890,6 +927,7 @@ mod serialization {
         ZkLogin(Box<ZkLoginAuthenticator>),
         Passkey(PasskeyAuthenticator),
         MlDsa65(Box<MlDsa65Signature>),
+        Secp384r1(Secp384r1Signature),
     }
 
     #[derive(serde_derive::Serialize, serde_derive::Deserialize)]
@@ -902,6 +940,7 @@ mod serialization {
         ZkLogin(Box<ZkLoginAuthenticator>),
         Passkey(PasskeyAuthenticator),
         MlDsa65 { signature: Box<MlDsa65Signature> },
+        Secp384r1 { signature: Secp384r1Signature },
     }
 
     impl Serialize for MultisigMemberSignature {
@@ -937,6 +976,11 @@ mod serialization {
                             signature: signature.clone(),
                         }
                     }
+                    MultisigMemberSignature::Secp384r1(signature) => {
+                        ReadableMemberSignature::Secp384r1 {
+                            signature: *signature,
+                        }
+                    }
                 };
                 readable.serialize(serializer)
             } else {
@@ -959,6 +1003,9 @@ mod serialization {
                     MultisigMemberSignature::MlDsa65(signature) => {
                         MemberSignature::MlDsa65(signature.clone())
                     }
+                    MultisigMemberSignature::Secp384r1(signature) => {
+                        MemberSignature::Secp384r1(*signature)
+                    }
                 };
                 binary.serialize(serializer)
             }
@@ -979,6 +1026,7 @@ mod serialization {
                     ReadableMemberSignature::ZkLogin(authenticator) => Self::ZkLogin(authenticator),
                     ReadableMemberSignature::Passkey(authenticator) => Self::Passkey(authenticator),
                     ReadableMemberSignature::MlDsa65 { signature } => Self::MlDsa65(signature),
+                    ReadableMemberSignature::Secp384r1 { signature } => Self::Secp384r1(signature),
                 })
             } else {
                 let binary = MemberSignature::deserialize(deserializer)?;
@@ -989,6 +1037,7 @@ mod serialization {
                     MemberSignature::ZkLogin(authenticator) => Self::ZkLogin(authenticator),
                     MemberSignature::Passkey(authenticator) => Self::Passkey(authenticator),
                     MemberSignature::MlDsa65(signature) => Self::MlDsa65(signature),
+                    MemberSignature::Secp384r1(signature) => Self::Secp384r1(signature),
                 })
             }
         }
@@ -1067,11 +1116,15 @@ mod test {
         let mldsa65 = MultisigMemberPublicKey::MlDsa65(Box::new(MlDsa65PublicKey::new(
             [0; MlDsa65PublicKey::LENGTH],
         )));
+        let secp384r1 = MultisigMemberPublicKey::Secp384r1(Secp384r1PublicKey::new(
+            [2; Secp384r1PublicKey::LENGTH],
+        ));
 
         for (public_key, scheme) in [
             (zklogin, "zklogin"),
             (passkey, "passkey"),
             (mldsa65, "mldsa65"),
+            (secp384r1, "secp384r1"),
         ] {
             let committee = MultisigCommittee::new(
                 vec![ed25519_member(1), MultisigMember::new(public_key, 1)],
@@ -1088,6 +1141,41 @@ mod test {
             );
             assert_eq!(signature.legacy_bitmap(), None);
         }
+    }
+
+    // Sui's BCS enums `PublicKey` and `CompressedSignature` put secp384r1 at
+    // variant index 6, after ML-DSA-65.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn secp384r1_member_bcs_variant_index() {
+        let public_key = MultisigMemberPublicKey::Secp384r1(Secp384r1PublicKey::new(
+            [3; Secp384r1PublicKey::LENGTH],
+        ));
+        let bytes = bcs::to_bytes(&public_key).unwrap();
+        assert_eq!(bytes[0], 6);
+        assert_eq!(bytes[1..], [3; Secp384r1PublicKey::LENGTH]);
+        assert_eq!(
+            bcs::from_bytes::<MultisigMemberPublicKey>(&bytes).unwrap(),
+            public_key
+        );
+
+        let signature = MultisigMemberSignature::Secp384r1(Secp384r1Signature::new(
+            [4; Secp384r1Signature::LENGTH],
+        ));
+        let bytes = bcs::to_bytes(&signature).unwrap();
+        assert_eq!(bytes[0], 6);
+        assert_eq!(bytes[1..], [4; Secp384r1Signature::LENGTH]);
+        assert_eq!(
+            bcs::from_bytes::<MultisigMemberSignature>(&bytes).unwrap(),
+            signature
+        );
+
+        let json = serde_json::to_string(&public_key).unwrap();
+        assert!(json.contains(r#""scheme":"secp384r1""#), "{json}");
+        assert_eq!(
+            serde_json::from_str::<MultisigMemberPublicKey>(&json).unwrap(),
+            public_key
+        );
     }
 
     #[cfg(feature = "serde")]

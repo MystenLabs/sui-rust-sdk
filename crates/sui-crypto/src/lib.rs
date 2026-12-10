@@ -24,6 +24,10 @@ pub mod secp256k1;
 #[cfg_attr(doc_cfg, doc(cfg(feature = "secp256r1")))]
 pub mod secp256r1;
 
+#[cfg(feature = "secp384r1")]
+#[cfg_attr(doc_cfg, doc(cfg(feature = "secp384r1")))]
+pub mod secp384r1;
+
 #[cfg(feature = "passkey")]
 #[cfg_attr(doc_cfg, doc(cfg(feature = "passkey")))]
 pub mod passkey;
@@ -42,6 +46,7 @@ mod test_util;
 #[cfg(any(
     feature = "ed25519",
     feature = "secp256r1",
+    feature = "secp384r1",
     feature = "secp256k1",
     feature = "mldsa65",
     feature = "zklogin"
@@ -51,6 +56,7 @@ mod test_util;
     doc(cfg(any(
         feature = "ed25519",
         feature = "secp256r1",
+        feature = "secp384r1",
         feature = "secp256k1",
         feature = "mldsa65",
         feature = "zklogin"
@@ -61,6 +67,7 @@ pub mod simple;
 #[cfg(any(
     feature = "ed25519",
     feature = "secp256r1",
+    feature = "secp384r1",
     feature = "secp256k1",
     feature = "mldsa65"
 ))]
@@ -69,6 +76,7 @@ mod suipriv;
 #[cfg(any(
     feature = "ed25519",
     feature = "secp256r1",
+    feature = "secp384r1",
     feature = "secp256k1",
     feature = "mldsa65",
     feature = "zklogin"
@@ -78,6 +86,7 @@ mod suipriv;
     doc(cfg(any(
         feature = "ed25519",
         feature = "secp256r1",
+        feature = "secp384r1",
         feature = "secp256k1",
         feature = "mldsa65",
         feature = "zklogin"
@@ -88,6 +97,7 @@ pub mod multisig;
 #[cfg(any(
     feature = "ed25519",
     feature = "secp256r1",
+    feature = "secp384r1",
     feature = "secp256k1",
     feature = "mldsa65",
     feature = "zklogin"
@@ -97,6 +107,7 @@ pub mod multisig;
     doc(cfg(any(
         feature = "ed25519",
         feature = "secp256r1",
+        feature = "secp384r1",
         feature = "secp256k1",
         feature = "mldsa65",
         feature = "zklogin"

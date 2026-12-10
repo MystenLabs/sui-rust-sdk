@@ -25,6 +25,7 @@ rustdoc-args = [
 default = []
 ed25519 = ["dep:ed25519-dalek", "dep:rand_core"]
 secp256r1 = ["dep:p256", "dep:rand_core"]
+secp384r1 = ["dep:p384", "dep:rand_core"]
 passkey = ["secp256r1", "dep:sha2"]
 secp256k1 = ["dep:k256", "dep:rand_core", "signature/std"]
 mldsa65 = [
@@ -85,6 +86,9 @@ p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "std
 
 # passkey verification support
 sha2 = { version = "0.10.9", optional = true }
+
+# secp384r1 support: the same p384 crate Sui validators run through fastcrypto.
+p384 = { version = "0.13.1", default-features = false, features = ["ecdsa", "std"], optional = true }
 
 # secp256k1 support
 k256 = { version = "0.13.4", default-features = false, features = ["ecdsa"], optional = true }

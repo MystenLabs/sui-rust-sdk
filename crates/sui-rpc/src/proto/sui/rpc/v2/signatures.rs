@@ -444,6 +444,7 @@ impl TryFrom<&SignatureScheme> for sui_sdk_types::SignatureScheme {
             Zklogin => Self::ZkLogin,
             Passkey => Self::Passkey,
             Mldsa65 => Self::MlDsa65,
+            Secp384r1 => Self::Secp384r1,
         }
         .pipe(Ok)
     }
@@ -472,6 +473,10 @@ impl From<sui_sdk_types::SimpleSignature> for SimpleSignature {
                 signature,
                 public_key,
             } => (signature.as_bytes(), public_key.as_bytes()),
+            sui_sdk_types::SimpleSignature::Secp384r1 {
+                signature,
+                public_key,
+            } => (signature.as_bytes(), public_key.as_bytes()),
             _ => return Self::default(),
         };
 
@@ -494,6 +499,8 @@ impl TryFrom<&SimpleSignature> for sui_sdk_types::SimpleSignature {
         use sui_sdk_types::Secp256k1Signature;
         use sui_sdk_types::Secp256r1PublicKey;
         use sui_sdk_types::Secp256r1Signature;
+        use sui_sdk_types::Secp384r1PublicKey;
+        use sui_sdk_types::Secp384r1Signature;
 
         let scheme = value
             .scheme
@@ -542,6 +549,13 @@ impl TryFrom<&SimpleSignature> for sui_sdk_types::SimpleSignature {
                         TryFromProtoError::invalid(SimpleSignature::PUBLIC_KEY_FIELD, e)
                     })?,
                 ),
+            },
+            SignatureScheme::Secp384r1 => Self::Secp384r1 {
+                signature: Secp384r1Signature::from_bytes(signature)
+                    .map_err(|e| TryFromProtoError::invalid(SimpleSignature::SIGNATURE_FIELD, e))?,
+                public_key: Secp384r1PublicKey::from_bytes(public_key).map_err(|e| {
+                    TryFromProtoError::invalid(SimpleSignature::PUBLIC_KEY_FIELD, e)
+                })?,
             },
             SignatureScheme::Multisig
             | SignatureScheme::Bls12381
@@ -636,6 +650,10 @@ impl From<&sui_sdk_types::MultisigMemberPublicKey> for MultisigMemberPublicKey {
                 message.public_key = Some(public_key.as_bytes().to_vec().into());
                 SignatureScheme::Mldsa65
             }
+            Secp384r1(public_key) => {
+                message.public_key = Some(public_key.as_bytes().to_vec().into());
+                SignatureScheme::Secp384r1
+            }
             _ => return Self::default(),
         };
 
@@ -685,6 +703,11 @@ impl TryFrom<&MultisigMemberPublicKey> for sui_sdk_types::MultisigMemberPublicKe
                     TryFromProtoError::invalid(MultisigMemberPublicKey::PUBLIC_KEY_FIELD, e)
                 })?,
             )),
+            SignatureScheme::Secp384r1 => Self::Secp384r1(
+                sui_sdk_types::Secp384r1PublicKey::from_bytes(value.public_key()).map_err(|e| {
+                    TryFromProtoError::invalid(MultisigMemberPublicKey::PUBLIC_KEY_FIELD, e)
+                })?,
+            ),
             SignatureScheme::Multisig | SignatureScheme::Bls12381 => {
                 return Err(TryFromProtoError::invalid(
                     MultisigMemberPublicKey::SCHEME_FIELD,
@@ -795,6 +818,10 @@ impl From<&sui_sdk_types::MultisigMemberSignature> for MultisigMemberSignature {
                 message.signature = Some(signature.as_bytes().to_vec().into());
                 SignatureScheme::Mldsa65
             }
+            Secp384r1(signature) => {
+                message.signature = Some(signature.as_bytes().to_vec().into());
+                SignatureScheme::Secp384r1
+            }
             _ => return Self::default(),
         };
 
@@ -846,6 +873,11 @@ impl TryFrom<&MultisigMemberSignature> for sui_sdk_types::MultisigMemberSignatur
                     TryFromProtoError::invalid(MultisigMemberSignature::SIGNATURE_FIELD, e)
                 })?,
             )),
+            SignatureScheme::Secp384r1 => Self::Secp384r1(
+                sui_sdk_types::Secp384r1Signature::from_bytes(value.signature()).map_err(|e| {
+                    TryFromProtoError::invalid(MultisigMemberSignature::SIGNATURE_FIELD, e)
+                })?,
+            ),
             SignatureScheme::Multisig | SignatureScheme::Bls12381 => {
                 return Err(TryFromProtoError::invalid(
                     MultisigMemberSignature::SCHEME_FIELD,
@@ -1077,6 +1109,42 @@ mod tests {
         assert_invalid_legacy_bitmap(
             &proto,
             "mldsa65 member is not representable in legacy multisig",
+        );
+    }
+
+    // secp384r1 survives the proto round trip as a simple signature and as a
+    // multisig member, so gRPC `ExecuteTransaction` can carry it.
+    #[test]
+    fn secp384r1_round_trips_through_proto() {
+        let public_key = sui_sdk_types::Secp384r1PublicKey::new([3; 49]);
+        let signature = sui_sdk_types::Secp384r1Signature::new([4; 96]);
+
+        let simple = sui_sdk_types::SimpleSignature::Secp384r1 {
+            signature,
+            public_key,
+        };
+        let proto = SimpleSignature::from(simple.clone());
+        assert_eq!(proto.scheme(), SignatureScheme::Secp384r1);
+        assert_eq!(proto.scheme, Some(8));
+        assert_eq!(
+            sui_sdk_types::SimpleSignature::try_from(&proto).unwrap(),
+            simple
+        );
+
+        let member_key = sui_sdk_types::MultisigMemberPublicKey::Secp384r1(public_key);
+        let proto = MultisigMemberPublicKey::from(&member_key);
+        assert_eq!(proto.scheme(), SignatureScheme::Secp384r1);
+        assert_eq!(
+            sui_sdk_types::MultisigMemberPublicKey::try_from(&proto).unwrap(),
+            member_key
+        );
+
+        let member_signature = sui_sdk_types::MultisigMemberSignature::Secp384r1(signature);
+        let proto = MultisigMemberSignature::from(&member_signature);
+        assert_eq!(proto.scheme(), SignatureScheme::Secp384r1);
+        assert_eq!(
+            sui_sdk_types::MultisigMemberSignature::try_from(&proto).unwrap(),
+            member_signature
         );
     }
 

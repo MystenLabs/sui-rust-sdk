@@ -72,6 +72,8 @@ serialization_test!(Secp256k1PublicKey);
 serialization_test!(Secp256k1Signature);
 serialization_test!(Secp256r1PublicKey);
 serialization_test!(Secp256r1Signature);
+serialization_test!(Secp384r1PublicKey);
+serialization_test!(Secp384r1Signature);
 serialization_test!(SimpleSignature);
 serialization_test!(UserSignature);
 serialization_test!(ValidatorAggregatedSignature);

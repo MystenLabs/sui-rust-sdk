@@ -57,6 +57,18 @@ impl Verifier<SimpleSignature> for SimpleVerifier {
             SimpleSignature::MlDsa65 { .. } => Err(SignatureError::from_source(
                 "support for mldsa65 is not enabled",
             )),
+            #[cfg(feature = "secp384r1")]
+            SimpleSignature::Secp384r1 {
+                signature,
+                public_key,
+            } => {
+                let verifying_key = crate::secp384r1::Secp384r1VerifyingKey::new(public_key)?;
+                verifying_key.verify(message, signature)
+            }
+            #[cfg(not(feature = "secp384r1"))]
+            SimpleSignature::Secp384r1 { .. } => Err(SignatureError::from_source(
+                "support for secp384r1 is not enabled",
+            )),
             _ => Err(SignatureError::from_source("unknown signature scheme")),
         }
     }
@@ -75,6 +87,7 @@ impl Verifier<UserSignature> for SimpleVerifier {
 #[cfg(any(
     feature = "ed25519",
     feature = "secp256r1",
+    feature = "secp384r1",
     feature = "secp256k1",
     feature = "mldsa65",
 ))]
@@ -83,6 +96,7 @@ impl Verifier<UserSignature> for SimpleVerifier {
     doc(cfg(any(
         feature = "ed25519",
         feature = "secp256r1",
+        feature = "secp384r1",
         feature = "secp256k1",
         feature = "mldsa65",
     )))
@@ -93,6 +107,7 @@ pub use keypair::{SimpleKeypair, SimpleVerifiyingKey};
 #[cfg(any(
     feature = "ed25519",
     feature = "secp256r1",
+    feature = "secp384r1",
     feature = "secp256k1",
     feature = "mldsa65",
 ))]
@@ -101,6 +116,7 @@ pub use keypair::{SimpleKeypair, SimpleVerifiyingKey};
     doc(cfg(any(
         feature = "ed25519",
         feature = "secp256r1",
+        feature = "secp384r1",
         feature = "secp256k1",
         feature = "mldsa65",
     )))
@@ -127,6 +143,8 @@ mod keypair {
         Secp256k1(crate::secp256k1::Secp256k1PrivateKey),
         #[cfg(feature = "secp256r1")]
         Secp256r1(crate::secp256r1::Secp256r1PrivateKey),
+        #[cfg(feature = "secp384r1")]
+        Secp384r1(crate::secp384r1::Secp384r1PrivateKey),
         #[cfg(feature = "mldsa65")]
         MlDsa65(crate::mldsa65::MlDsa65PrivateKey),
     }
@@ -140,6 +158,8 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.scheme(),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.scheme(),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(private_key) => private_key.scheme(),
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(private_key) => private_key.scheme(),
             }
@@ -158,6 +178,10 @@ mod keypair {
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => {
                     InnerVerifyingKey::Secp256r1(private_key.verifying_key())
+                }
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(private_key) => {
+                    InnerVerifyingKey::Secp384r1(private_key.verifying_key())
                 }
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(private_key) => {
@@ -231,6 +255,10 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.to_der(),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.to_der(),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(_) => Err(SignatureError::from_source(
+                    "pem encoding is not supported for secp384r1",
+                )),
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(_) => Err(SignatureError::from_source(
                     "pem encoding is not supported for mldsa65",
@@ -262,6 +290,10 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.to_pem(),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.to_pem(),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(_) => Err(SignatureError::from_source(
+                    "pem encoding is not supported for secp384r1",
+                )),
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(_) => Err(SignatureError::from_source(
                     "pem encoding is not supported for mldsa65",
@@ -272,8 +304,8 @@ mod keypair {
         /// Build a keypair from the scheme flag and key bytes of a decoded
         /// `flag || private_key` payload.
         ///
-        /// Only the simple schemes (Ed25519, Secp256k1, Secp256r1, ML-DSA-65) are
-        /// accepted, matching the upstream `sui-types` parser.
+        /// Only the simple schemes (Ed25519, Secp256k1, Secp256r1, ML-DSA-65,
+        /// Secp384r1) are accepted, matching the upstream `sui-types` parser.
         fn from_flagged_key_bytes(
             scheme: SignatureScheme,
             key: Vec<u8>,
@@ -290,6 +322,10 @@ mod keypair {
                 #[cfg(feature = "secp256r1")]
                 SignatureScheme::Secp256r1 => InnerKeypair::Secp256r1(
                     crate::secp256r1::Secp256r1PrivateKey::from_flagged_key_bytes(scheme, key)?,
+                ),
+                #[cfg(feature = "secp384r1")]
+                SignatureScheme::Secp384r1 => InnerKeypair::Secp384r1(
+                    crate::secp384r1::Secp384r1PrivateKey::from_flagged_key_bytes(scheme, key)?,
                 ),
                 #[cfg(feature = "mldsa65")]
                 SignatureScheme::MlDsa65 => InnerKeypair::MlDsa65(
@@ -328,6 +364,8 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.to_suiprivkey(),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.to_suiprivkey(),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(private_key) => private_key.to_suiprivkey(),
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(private_key) => private_key.to_suiprivkey(),
             }
@@ -355,6 +393,8 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.to_base64(),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.to_base64(),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(private_key) => private_key.to_base64(),
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(private_key) => private_key.to_base64(),
             }
@@ -372,7 +412,12 @@ mod keypair {
         // When only `mldsa65` is enabled, `message` is unused because the only
         // match arm returns the error above.
         #[cfg_attr(
-            not(any(feature = "ed25519", feature = "secp256k1", feature = "secp256r1")),
+            not(any(
+                feature = "ed25519",
+                feature = "secp256k1",
+                feature = "secp256r1",
+                feature = "secp384r1"
+            )),
             allow(unused_variables)
         )]
         fn try_sign(&self, message: &[u8]) -> Result<SimpleSignature, SignatureError> {
@@ -383,6 +428,8 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.try_sign(message),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.try_sign(message),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(private_key) => private_key.try_sign(message),
                 #[cfg(feature = "mldsa65")]
                 InnerKeypair::MlDsa65(_) => Err(SignatureError::from_source(
                     "mldsa65 signing requires randomness; sign with RandomizedSigner",
@@ -409,6 +456,8 @@ mod keypair {
                 InnerKeypair::Secp256k1(private_key) => private_key.try_sign(message),
                 #[cfg(feature = "secp256r1")]
                 InnerKeypair::Secp256r1(private_key) => private_key.try_sign(message),
+                #[cfg(feature = "secp384r1")]
+                InnerKeypair::Secp384r1(private_key) => private_key.try_sign(message),
                 InnerKeypair::MlDsa65(private_key) => {
                     signature::RandomizedSigner::try_sign_with_rng(private_key, rng, message)
                 }
@@ -467,6 +516,16 @@ mod keypair {
         }
     }
 
+    #[cfg(feature = "secp384r1")]
+    #[cfg_attr(doc_cfg, doc(cfg(feature = "secp384r1")))]
+    impl From<crate::secp384r1::Secp384r1PrivateKey> for SimpleKeypair {
+        fn from(private_key: crate::secp384r1::Secp384r1PrivateKey) -> Self {
+            Self {
+                inner: InnerKeypair::Secp384r1(private_key),
+            }
+        }
+    }
+
     #[cfg(feature = "mldsa65")]
     #[cfg_attr(doc_cfg, doc(cfg(feature = "mldsa65")))]
     impl From<crate::mldsa65::MlDsa65PrivateKey> for SimpleKeypair {
@@ -490,6 +549,8 @@ mod keypair {
         Secp256k1(crate::secp256k1::Secp256k1VerifyingKey),
         #[cfg(feature = "secp256r1")]
         Secp256r1(crate::secp256r1::Secp256r1VerifyingKey),
+        #[cfg(feature = "secp384r1")]
+        Secp384r1(crate::secp384r1::Secp384r1VerifyingKey),
         #[cfg(feature = "mldsa65")]
         MlDsa65(crate::mldsa65::MlDsa65VerifyingKey),
     }
@@ -503,6 +564,8 @@ mod keypair {
                 InnerVerifyingKey::Secp256k1(verifying_key) => verifying_key.public_key().scheme(),
                 #[cfg(feature = "secp256r1")]
                 InnerVerifyingKey::Secp256r1(verifying_key) => verifying_key.public_key().scheme(),
+                #[cfg(feature = "secp384r1")]
+                InnerVerifyingKey::Secp384r1(verifying_key) => verifying_key.public_key().scheme(),
                 #[cfg(feature = "mldsa65")]
                 InnerVerifyingKey::MlDsa65(verifying_key) => verifying_key.public_key().scheme(),
             }
@@ -521,6 +584,10 @@ mod keypair {
                 #[cfg(feature = "secp256r1")]
                 InnerVerifyingKey::Secp256r1(verifying_key) => {
                     MultisigMemberPublicKey::Secp256r1(verifying_key.public_key())
+                }
+                #[cfg(feature = "secp384r1")]
+                InnerVerifyingKey::Secp384r1(verifying_key) => {
+                    MultisigMemberPublicKey::Secp384r1(verifying_key.public_key())
                 }
                 #[cfg(feature = "mldsa65")]
                 InnerVerifyingKey::MlDsa65(verifying_key) => {
@@ -542,6 +609,10 @@ mod keypair {
                 }
                 #[cfg(feature = "secp256r1")]
                 InnerVerifyingKey::Secp256r1(verifying_key) => {
+                    verifying_key.public_key().derive_address()
+                }
+                #[cfg(feature = "secp384r1")]
+                InnerVerifyingKey::Secp384r1(verifying_key) => {
                     verifying_key.public_key().derive_address()
                 }
                 #[cfg(feature = "mldsa65")]
@@ -608,6 +679,10 @@ mod keypair {
                 InnerVerifyingKey::Secp256k1(verifying_key) => verifying_key.to_der(),
                 #[cfg(feature = "secp256r1")]
                 InnerVerifyingKey::Secp256r1(verifying_key) => verifying_key.to_der(),
+                #[cfg(feature = "secp384r1")]
+                InnerVerifyingKey::Secp384r1(_) => Err(SignatureError::from_source(
+                    "pem encoding is not supported for secp384r1",
+                )),
                 #[cfg(feature = "mldsa65")]
                 InnerVerifyingKey::MlDsa65(_) => Err(SignatureError::from_source(
                     "pem encoding is not supported for mldsa65",
@@ -638,6 +713,10 @@ mod keypair {
                 InnerVerifyingKey::Secp256k1(verifying_key) => verifying_key.to_pem(),
                 #[cfg(feature = "secp256r1")]
                 InnerVerifyingKey::Secp256r1(verifying_key) => verifying_key.to_pem(),
+                #[cfg(feature = "secp384r1")]
+                InnerVerifyingKey::Secp384r1(_) => Err(SignatureError::from_source(
+                    "pem encoding is not supported for secp384r1",
+                )),
                 #[cfg(feature = "mldsa65")]
                 InnerVerifyingKey::MlDsa65(_) => Err(SignatureError::from_source(
                     "pem encoding is not supported for mldsa65",
@@ -663,6 +742,10 @@ mod keypair {
                 }
                 #[cfg(feature = "secp256r1")]
                 InnerVerifyingKey::Secp256r1(verifying_key) => {
+                    verifying_key.verify(message, signature)
+                }
+                #[cfg(feature = "secp384r1")]
+                InnerVerifyingKey::Secp384r1(verifying_key) => {
                     verifying_key.verify(message, signature)
                 }
                 #[cfg(feature = "mldsa65")]
@@ -713,6 +796,16 @@ mod keypair {
         }
     }
 
+    #[cfg(feature = "secp384r1")]
+    #[cfg_attr(doc_cfg, doc(cfg(feature = "secp384r1")))]
+    impl From<crate::secp384r1::Secp384r1VerifyingKey> for SimpleVerifiyingKey {
+        fn from(verifying_key: crate::secp384r1::Secp384r1VerifyingKey) -> Self {
+            Self {
+                inner: InnerVerifyingKey::Secp384r1(verifying_key),
+            }
+        }
+    }
+
     #[cfg(feature = "mldsa65")]
     #[cfg_attr(doc_cfg, doc(cfg(feature = "mldsa65")))]
     impl From<crate::mldsa65::MlDsa65VerifyingKey> for SimpleVerifiyingKey {
@@ -734,6 +827,7 @@ mod test {
     use crate::secp256k1::Secp256k1VerifyingKey;
     use crate::secp256r1::Secp256r1PrivateKey;
     use crate::secp256r1::Secp256r1VerifyingKey;
+    use crate::secp384r1::Secp384r1PrivateKey;
     use test_strategy::proptest;
 
     #[cfg(target_arch = "wasm32")]
@@ -959,6 +1053,7 @@ mod test {
         ed25519: Ed25519PrivateKey,
         secp256k1: Secp256k1PrivateKey,
         secp256r1: Secp256r1PrivateKey,
+        secp384r1: Secp384r1PrivateKey,
         message: Vec<u8>,
         seed: u64,
     ) {
@@ -970,6 +1065,7 @@ mod test {
             SimpleKeypair::from(ed25519),
             SimpleKeypair::from(secp256k1),
             SimpleKeypair::from(secp256r1),
+            SimpleKeypair::from(secp384r1),
         ] {
             let expected: UserSignature = keypair.try_sign(&message).unwrap();
             let signature: UserSignature = keypair
@@ -984,6 +1080,7 @@ mod test {
         ed25519: Ed25519PrivateKey,
         secp256k1: Secp256k1PrivateKey,
         secp256r1: Secp256r1PrivateKey,
+        secp384r1: Secp384r1PrivateKey,
         mldsa65: MlDsa65PrivateKey,
     ) {
         // SimpleVerifiyingKey::derive_address must agree with the address
@@ -998,6 +1095,10 @@ mod test {
 
         let expected = secp256r1.public_key().derive_address();
         let keypair = SimpleKeypair::from(secp256r1);
+        assert_eq!(keypair.verifying_key().derive_address(), expected);
+
+        let expected = secp384r1.public_key().derive_address();
+        let keypair = SimpleKeypair::from(secp384r1);
         assert_eq!(keypair.verifying_key().derive_address(), expected);
 
         let expected = mldsa65.public_key().derive_address();
@@ -1079,6 +1180,25 @@ mod test {
             Ed25519PrivateKey::from_suiprivkey(&encoded).unwrap_err();
             Secp256k1PrivateKey::from_suiprivkey(&encoded).unwrap_err();
             Secp256r1PrivateKey::from_suiprivkey(&encoded).unwrap_err();
+        }
+
+        #[proptest]
+        fn secp384r1_round_trip(signer: Secp384r1PrivateKey) {
+            let encoded = signer.to_suiprivkey().unwrap();
+            let decoded = Secp384r1PrivateKey::from_suiprivkey(&encoded).unwrap();
+            assert_eq!(decoded.public_key(), signer.public_key());
+
+            let keypair = SimpleKeypair::from_suiprivkey(&encoded).unwrap();
+            assert_eq!(keypair.scheme(), signer.scheme());
+            assert_eq!(
+                keypair.verifying_key(),
+                SimpleVerifiyingKey::from(signer.verifying_key())
+            );
+            assert_eq!(encoded, keypair.to_suiprivkey().unwrap());
+
+            // Wrong-scheme per-scheme decoders reject it.
+            Secp256r1PrivateKey::from_suiprivkey(&encoded).unwrap_err();
+            MlDsa65PrivateKey::from_suiprivkey(&encoded).unwrap_err();
         }
 
         #[test]
@@ -1207,6 +1327,21 @@ mod test {
             Secp256r1PrivateKey::from_base64(&encoded).unwrap_err();
         }
 
+        #[proptest]
+        fn secp384r1_round_trip(signer: Secp384r1PrivateKey) {
+            let encoded = signer.to_base64();
+            let decoded = Secp384r1PrivateKey::from_base64(&encoded).unwrap();
+            assert_eq!(decoded.public_key(), signer.public_key());
+
+            let keypair = SimpleKeypair::from_base64(&encoded).unwrap();
+            assert_eq!(keypair.scheme(), signer.scheme());
+            assert_eq!(encoded, keypair.to_base64());
+
+            // Wrong-scheme per-scheme decoders reject it.
+            Secp256r1PrivateKey::from_base64(&encoded).unwrap_err();
+            MlDsa65PrivateKey::from_base64(&encoded).unwrap_err();
+        }
+
         #[test]
         fn upstream_ed25519_vector_round_trips() {
             let keypair = SimpleKeypair::from_base64(UPSTREAM_ED25519_BASE64).unwrap();
@@ -1263,17 +1398,26 @@ mod test {
 
         #[test]
         fn rejects_invalid_ecdsa_scalar() {
-            // Zero is not a valid secp256k1 or secp256r1 private key. The
-            // payload is untrusted input, so decoding must return an error
-            // rather than panic.
+            // Zero is not a valid secp256k1, secp256r1 or secp384r1 private
+            // key. The payload is untrusted input, so decoding must return an
+            // error rather than panic.
             use base64ct::Encoding;
-            for scheme in [SignatureScheme::Secp256k1, SignatureScheme::Secp256r1] {
+            for (scheme, length) in [
+                (SignatureScheme::Secp256k1, 32),
+                (SignatureScheme::Secp256r1, 32),
+                (SignatureScheme::Secp384r1, 48),
+            ] {
                 let mut payload = vec![scheme.to_u8()];
-                payload.extend_from_slice(&[0; 32]);
+                payload.extend_from_slice(&vec![0; length]);
                 let encoded = base64ct::Base64::encode_string(&payload);
 
                 SimpleKeypair::from_base64(&encoded).unwrap_err();
             }
+            // A secp384r1 key one byte short is rejected rather than padded.
+            let mut payload = vec![SignatureScheme::Secp384r1.to_u8()];
+            payload.extend_from_slice(&[1; Secp384r1PrivateKey::LENGTH - 1]);
+            let encoded = base64ct::Base64::encode_string(&payload);
+            Secp384r1PrivateKey::from_base64(&encoded).unwrap_err();
         }
     }
 }

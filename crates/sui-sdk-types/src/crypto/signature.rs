@@ -8,6 +8,8 @@ use super::Secp256k1PublicKey;
 use super::Secp256k1Signature;
 use super::Secp256r1PublicKey;
 use super::Secp256r1Signature;
+use super::Secp384r1PublicKey;
+use super::Secp384r1Signature;
 use super::ZkLoginAuthenticator;
 
 /// A basic signature
@@ -24,7 +26,8 @@ use super::ZkLoginAuthenticator;
 /// simple-signature = (ed25519-flag ed25519-signature ed25519-public-key) /
 ///                    (secp256k1-flag secp256k1-signature secp256k1-public-key) /
 ///                    (secp256r1-flag secp256r1-signature secp256r1-public-key) /
-///                    (mldsa65-flag mldsa65-signature mldsa65-public-key)
+///                    (mldsa65-flag mldsa65-signature mldsa65-public-key) /
+///                    (secp384r1-flag secp384r1-signature secp384r1-public-key)
 /// ```
 ///
 /// Note: Due to historical reasons, signatures are serialized slightly different from the majority
@@ -52,6 +55,10 @@ pub enum SimpleSignature {
         signature: Box<MlDsa65Signature>,
         public_key: Box<MlDsa65PublicKey>,
     },
+    Secp384r1 {
+        signature: Secp384r1Signature,
+        public_key: Secp384r1PublicKey,
+    },
 }
 
 impl SimpleSignature {
@@ -62,6 +69,7 @@ impl SimpleSignature {
             SimpleSignature::Secp256k1 { .. } => SignatureScheme::Secp256k1,
             SimpleSignature::Secp256r1 { .. } => SignatureScheme::Secp256r1,
             SimpleSignature::MlDsa65 { .. } => SignatureScheme::MlDsa65,
+            SimpleSignature::Secp384r1 { .. } => SignatureScheme::Secp384r1,
         }
     }
 }
@@ -103,6 +111,14 @@ impl SimpleSignature {
                 buf.push(SignatureScheme::MlDsa65 as u8);
                 buf.extend_from_slice(signature.as_bytes());
                 buf.extend_from_slice(public_key.as_bytes());
+            }
+            SimpleSignature::Secp384r1 {
+                signature,
+                public_key,
+            } => {
+                buf.push(SignatureScheme::Secp384r1 as u8);
+                buf.extend_from_slice(signature.as_ref());
+                buf.extend_from_slice(public_key.as_ref());
             }
         }
 
@@ -190,6 +206,24 @@ impl SimpleSignature {
                     public_key: Box::new(public_key),
                 })
             }
+            SignatureScheme::Secp384r1 => {
+                let expected_length = 1 + Secp384r1Signature::LENGTH + Secp384r1PublicKey::LENGTH;
+
+                if bytes.len() != expected_length {
+                    return Err(serde::de::Error::custom("invalid secp384r1 signature"));
+                }
+
+                let mut signature = [0; Secp384r1Signature::LENGTH];
+                signature.copy_from_slice(&bytes[1..(1 + Secp384r1Signature::LENGTH)]);
+
+                let mut public_key = [0; Secp384r1PublicKey::LENGTH];
+                public_key.copy_from_slice(&bytes[(1 + Secp384r1Signature::LENGTH)..]);
+
+                Ok(SimpleSignature::Secp384r1 {
+                    signature: Secp384r1Signature::new(signature),
+                    public_key: Secp384r1PublicKey::new(public_key),
+                })
+            }
             SignatureScheme::Multisig
             | SignatureScheme::Bls12381
             | SignatureScheme::ZkLogin
@@ -225,6 +259,10 @@ impl serde::Serialize for SimpleSignature {
                 signature: &'a MlDsa65Signature,
                 public_key: &'a MlDsa65PublicKey,
             },
+            Secp384r1 {
+                signature: &'a Secp384r1Signature,
+                public_key: &'a Secp384r1PublicKey,
+            },
         }
 
         if serializer.is_human_readable() {
@@ -254,6 +292,13 @@ impl serde::Serialize for SimpleSignature {
                     signature,
                     public_key,
                 } => Sig::MlDsa65 {
+                    signature,
+                    public_key,
+                },
+                SimpleSignature::Secp384r1 {
+                    signature,
+                    public_key,
+                } => Sig::Secp384r1 {
                     signature,
                     public_key,
                 },
@@ -296,6 +341,17 @@ impl serde::Serialize for SimpleSignature {
                     serializer.serialize_bytes(&buf)
                 }
                 SimpleSignature::MlDsa65 { .. } => serializer.serialize_bytes(&self.to_bytes()),
+                SimpleSignature::Secp384r1 {
+                    signature,
+                    public_key,
+                } => {
+                    let mut buf = [0; 1 + Secp384r1Signature::LENGTH + Secp384r1PublicKey::LENGTH];
+                    buf[0] = SignatureScheme::Secp384r1 as u8;
+                    buf[1..(1 + Secp384r1Signature::LENGTH)].copy_from_slice(signature.as_ref());
+                    buf[(1 + Secp384r1Signature::LENGTH)..].copy_from_slice(public_key.as_ref());
+
+                    serializer.serialize_bytes(&buf)
+                }
             }
         }
     }
@@ -327,6 +383,10 @@ impl<'de> serde::Deserialize<'de> for SimpleSignature {
             MlDsa65 {
                 signature: Box<MlDsa65Signature>,
                 public_key: Box<MlDsa65PublicKey>,
+            },
+            Secp384r1 {
+                signature: Secp384r1Signature,
+                public_key: Secp384r1PublicKey,
             },
         }
 
@@ -361,6 +421,13 @@ impl<'de> serde::Deserialize<'de> for SimpleSignature {
                     signature,
                     public_key,
                 },
+                Sig::Secp384r1 {
+                    signature,
+                    public_key,
+                } => SimpleSignature::Secp384r1 {
+                    signature,
+                    public_key,
+                },
             })
         } else {
             let bytes: std::borrow::Cow<'de, [u8]> = std::borrow::Cow::deserialize(deserializer)?;
@@ -378,7 +445,7 @@ impl<'de> serde::Deserialize<'de> for SimpleSignature {
 /// ```text
 /// signature-scheme = ed25519-flag / secp256k1-flag / secp256r1-flag /
 ///                    multisig-flag / bls-flag / zklogin-flag / passkey-flag /
-///                    mldsa65-flag
+///                    mldsa65-flag / secp384r1-flag
 /// ed25519-flag     = %x00
 /// secp256k1-flag   = %x01
 /// secp256r1-flag   = %x02
@@ -387,6 +454,7 @@ impl<'de> serde::Deserialize<'de> for SimpleSignature {
 /// zklogin-flag     = %x05
 /// passkey-flag     = %x06
 /// mldsa65-flag     = %x07
+/// secp384r1-flag   = %x08
 /// ```
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
@@ -401,6 +469,7 @@ pub enum SignatureScheme {
     ZkLogin = 0x05,
     Passkey = 0x06,
     MlDsa65 = 0x07,
+    Secp384r1 = 0x08,
 }
 
 impl SignatureScheme {
@@ -415,6 +484,7 @@ impl SignatureScheme {
             SignatureScheme::ZkLogin => "zklogin",
             SignatureScheme::Passkey => "passkey",
             SignatureScheme::MlDsa65 => "mldsa65",
+            SignatureScheme::Secp384r1 => "secp384r1",
         }
     }
 
@@ -429,6 +499,7 @@ impl SignatureScheme {
             0x05 => Ok(Self::ZkLogin),
             0x06 => Ok(Self::Passkey),
             0x07 => Ok(Self::MlDsa65),
+            0x08 => Ok(Self::Secp384r1),
             invalid => Err(InvalidSignatureScheme(invalid)),
         }
     }
@@ -464,6 +535,13 @@ impl MlDsa65PublicKey {
     /// Return the flag for this signature scheme
     pub fn scheme(&self) -> SignatureScheme {
         SignatureScheme::MlDsa65
+    }
+}
+
+impl Secp384r1PublicKey {
+    /// Return the flag for this signature scheme
+    pub fn scheme(&self) -> SignatureScheme {
+        SignatureScheme::Secp384r1
     }
 }
 
@@ -564,7 +642,8 @@ mod serialization {
                 SignatureScheme::Ed25519
                 | SignatureScheme::Secp256k1
                 | SignatureScheme::Secp256r1
-                | SignatureScheme::MlDsa65 => {
+                | SignatureScheme::MlDsa65
+                | SignatureScheme::Secp384r1 => {
                     let simple = SimpleSignature::from_serialized_bytes(bytes)?;
                     Ok(Self::Simple(simple))
                 }
@@ -618,6 +697,10 @@ mod serialization {
             signature: &'a MlDsa65Signature,
             public_key: &'a MlDsa65PublicKey,
         },
+        Secp384r1 {
+            signature: &'a Secp384r1Signature,
+            public_key: &'a Secp384r1PublicKey,
+        },
         Multisig(&'a MultisigAggregatedSignature),
         ZkLogin(&'a ZkLoginAuthenticator),
         Passkey(&'a PasskeyAuthenticator),
@@ -642,6 +725,10 @@ mod serialization {
         MlDsa65 {
             signature: Box<MlDsa65Signature>,
             public_key: Box<MlDsa65PublicKey>,
+        },
+        Secp384r1 {
+            signature: Secp384r1Signature,
+            public_key: Secp384r1PublicKey,
         },
         Multisig(MultisigAggregatedSignature),
         ZkLogin(Box<ZkLoginAuthenticator>),
@@ -685,6 +772,13 @@ mod serialization {
                         signature,
                         public_key,
                     }) => ReadableUserSignatureRef::MlDsa65 {
+                        signature,
+                        public_key,
+                    },
+                    UserSignature::Simple(SimpleSignature::Secp384r1 {
+                        signature,
+                        public_key,
+                    }) => ReadableUserSignatureRef::Secp384r1 {
                         signature,
                         public_key,
                     },
@@ -752,6 +846,13 @@ mod serialization {
                             signature,
                             public_key,
                         }),
+                        ReadableUserSignature::Secp384r1 {
+                            signature,
+                            public_key,
+                        } => Self::Simple(SimpleSignature::Secp384r1 {
+                            signature,
+                            public_key,
+                        }),
                     }),
                 }
             } else {
@@ -802,6 +903,47 @@ mod serialization {
 
             // Truncated or over-long envelopes are rejected.
             let bytes = signature.to_bytes();
+            assert!(UserSignature::from_bytes(&bytes[..bytes.len() - 1]).is_err());
+            let mut long = bytes.clone();
+            long.push(0);
+            assert!(UserSignature::from_bytes(&long).is_err());
+        }
+
+        #[test]
+        fn secp384r1_fixture() {
+            // `0x08 || r || s || public key` for Sui's secp384r1 test vector:
+            // secret key 0x0102..30 signing the TransactionData intent message
+            // over the BCS bytes of "p384".
+            const SIGNATURE: &str = "CG+UQHc6SgeA1PmxzLq/5RqgYTCic/pWjspmwoq9dCgQYfBofh1kic+RndTCGMuxvAbLBHv054euBfoc68ys6SK7kOLLKSdK5O74uHZ1pnA/pjWVV5Fwx5bh+OzHrQvd8QPHbyKD3alc1JsO2ecz0pBEdONyFvEk4T0smrTPAQIcSa2cq7PQuXSZrvLwqzE/oCg=";
+            let signature = UserSignature::from_base64(SIGNATURE).unwrap();
+            let UserSignature::Simple(simple @ SimpleSignature::Secp384r1 { .. }) = &signature
+            else {
+                panic!("expected a secp384r1 simple signature: {signature:?}");
+            };
+            assert_eq!(simple.scheme(), SignatureScheme::Secp384r1);
+            assert_eq!(
+                SignatureScheme::from_byte(0x08),
+                Ok(SignatureScheme::Secp384r1)
+            );
+            assert_eq!(SignatureScheme::Secp384r1.name(), "secp384r1");
+            assert_eq!(
+                simple.derive_address().to_string(),
+                "0x3afe846236a702e67412ff8203f99670b721a23aff328063a00df9a35524b3ba"
+            );
+
+            let bytes = signature.to_bytes();
+            assert_eq!(bytes.len(), 146);
+            assert_eq!(bytes[0], 0x08);
+            assert_eq!(signature.to_base64(), SIGNATURE);
+
+            let json = serde_json::to_string(&signature).unwrap();
+            assert!(json.contains(r#""scheme":"secp384r1""#), "{json}");
+            assert_eq!(signature, serde_json::from_str(&json).unwrap());
+            let bcs = bcs::to_bytes(&signature).unwrap();
+            assert_eq!(bcs[2..], bytes[..]);
+            assert_eq!(signature, bcs::from_bytes(&bcs).unwrap());
+
+            // Truncated or over-long envelopes are rejected.
             assert!(UserSignature::from_bytes(&bytes[..bytes.len() - 1]).is_err());
             let mut long = bytes.clone();
             long.push(0);

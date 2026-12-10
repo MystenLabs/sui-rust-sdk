@@ -172,6 +172,8 @@ pub use crypto::Secp256k1PublicKey;
 pub use crypto::Secp256k1Signature;
 pub use crypto::Secp256r1PublicKey;
 pub use crypto::Secp256r1Signature;
+pub use crypto::Secp384r1PublicKey;
+pub use crypto::Secp384r1Signature;
 pub use crypto::SignatureScheme;
 pub use crypto::SimpleSignature;
 pub use crypto::UserSignature;

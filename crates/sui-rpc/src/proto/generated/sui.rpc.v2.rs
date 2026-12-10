@@ -7084,7 +7084,8 @@ pub mod user_signature {
     #[non_exhaustive]
     #[derive(Clone, PartialEq, ::prost::Oneof)]
     pub enum Signature {
-        /// Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+        /// Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+        /// secp384r1.
         #[prost(message, tag = "3")]
         Simple(super::SimpleSignature),
         /// The multisig aggregated signature if scheme is `MULTISIG`.
@@ -7098,7 +7099,7 @@ pub mod user_signature {
         Passkey(super::PasskeyAuthenticator),
     }
 }
-/// Either an ed25519, secp256k1, secp256r1 or mldsa65 signature
+/// Either an ed25519, secp256k1, secp256r1, mldsa65 or secp384r1 signature
 #[non_exhaustive]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SimpleSignature {
@@ -7129,7 +7130,8 @@ pub struct MultisigMemberPublicKey {
     /// The signature scheme of this public key.
     #[prost(enumeration = "SignatureScheme", optional, tag = "1")]
     pub scheme: ::core::option::Option<i32>,
-    /// Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65.
+    /// Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65 |
+    /// secp384r1.
     #[prost(bytes = "bytes", optional, tag = "2")]
     pub public_key: ::core::option::Option<::prost::bytes::Bytes>,
     /// A zklogin public identifier if scheme is zklogin.
@@ -7187,7 +7189,8 @@ pub struct MultisigMemberSignature {
     /// The signature scheme of this signature.
     #[prost(enumeration = "SignatureScheme", optional, tag = "1")]
     pub scheme: ::core::option::Option<i32>,
-    /// Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+    /// Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+    /// secp384r1.
     #[prost(bytes = "bytes", optional, tag = "2")]
     pub signature: ::core::option::Option<::prost::bytes::Bytes>,
     /// The zklogin authenticator if scheme is `ZKLOGIN`.
@@ -7371,6 +7374,7 @@ pub enum SignatureScheme {
     Zklogin = 5,
     Passkey = 6,
     Mldsa65 = 7,
+    Secp384r1 = 8,
 }
 impl SignatureScheme {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -7387,6 +7391,7 @@ impl SignatureScheme {
             Self::Zklogin => "ZKLOGIN",
             Self::Passkey => "PASSKEY",
             Self::Mldsa65 => "MLDSA65",
+            Self::Secp384r1 => "SECP384R1",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -7400,6 +7405,7 @@ impl SignatureScheme {
             "ZKLOGIN" => Some(Self::Zklogin),
             "PASSKEY" => Some(Self::Passkey),
             "MLDSA65" => Some(Self::Mldsa65),
+            "SECP384R1" => Some(Self::Secp384r1),
             _ => None,
         }
     }

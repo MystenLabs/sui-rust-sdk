@@ -1,3 +1,10 @@
+# Unreleased
+
+## Added
+
+- add `SignatureScheme.SECP384R1` (8) and convert secp384r1 signatures and
+  multisig members to and from sui-sdk-types
+
 # [0.5.0] - 2026-12-01
 
 ## Breaking
