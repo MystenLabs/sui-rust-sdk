@@ -158,6 +158,42 @@ impl crate::Secp256r1PublicKey {
     }
 }
 
+impl crate::Secp384r1PublicKey {
+    /// Derive an `Address` from this Public Key
+    ///
+    /// An `Address` can be derived from a `Secp384r1PublicKey` by hashing the bytes of the public
+    /// key prefixed with the Secp384r1 `SignatureScheme` flag (`0x09`).
+    ///
+    /// `hash( 0x09 || 49-byte secp384r1 public key)`
+    ///
+    /// ```
+    /// use sui_sdk_types::Address;
+    /// use sui_sdk_types::Secp384r1PublicKey;
+    /// use sui_sdk_types::hash::Hasher;
+    ///
+    /// let public_key_bytes = [0; 49];
+    /// let mut hasher = Hasher::new();
+    /// hasher.update([0x09]); // The SignatureScheme flag for Secp384r1 is `9`
+    /// hasher.update(public_key_bytes);
+    /// let address = Address::new(hasher.finalize().into_inner());
+    /// println!("Address: {}", address);
+    ///
+    /// let public_key = Secp384r1PublicKey::new(public_key_bytes);
+    /// assert_eq!(address, public_key.derive_address());
+    /// ```
+    pub fn derive_address(&self) -> Address {
+        let mut hasher = Hasher::new();
+        self.write_into_hasher(&mut hasher);
+        let digest = hasher.finalize();
+        Address::new(digest.into_inner())
+    }
+
+    fn write_into_hasher(&self, hasher: &mut Hasher) {
+        hasher.update([self.scheme().to_u8()]);
+        hasher.update(self.inner());
+    }
+}
+
 impl crate::ZkLoginPublicIdentifier {
     /// Derive an `Address` from this `ZkLoginPublicIdentifier` by hashing the byte length of the
     /// `iss` followed by the `iss` bytes themselves and the full 32 byte `address_seed` value, all
@@ -310,6 +346,7 @@ impl crate::MultisigCommittee {
                 ZkLogin(p) => p.write_into_hasher_padded(&mut hasher),
                 Passkey(p) => p.write_into_hasher(&mut hasher),
                 MlDsa65(p) => p.write_into_hasher(&mut hasher),
+                Secp384r1(p) => p.write_into_hasher(&mut hasher),
             }
 
             hasher.update(member.weight().to_le_bytes());
@@ -333,6 +370,7 @@ impl crate::SimpleSignature {
             crate::SimpleSignature::Secp256k1 { public_key, .. } => public_key.derive_address(),
             crate::SimpleSignature::Secp256r1 { public_key, .. } => public_key.derive_address(),
             crate::SimpleSignature::MlDsa65 { public_key, .. } => public_key.derive_address(),
+            crate::SimpleSignature::Secp384r1 { public_key, .. } => public_key.derive_address(),
         }
     }
 }
