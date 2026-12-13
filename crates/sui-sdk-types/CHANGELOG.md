@@ -1,3 +1,17 @@
+# Unreleased
+
+## Added
+- add secp384r1 (NIST P-384) types: `Secp384r1PublicKey` (49-byte SEC1
+  compressed) and `Secp384r1Signature` (96-byte `r || s`),
+  `SignatureScheme::Secp384r1` (flag `0x09`, named `secp384r1`),
+  `SimpleSignature::Secp384r1`, `MultisigMemberPublicKey::Secp384r1` and
+  `MultisigMemberSignature::Secp384r1` (BCS variant index 6), and
+  `Secp384r1PublicKey::derive_address`. Member index 6 was `ZkLoginV2` in
+  0.5.0, which [#355] removed. Legacy multisig cannot carry secp384r1
+  members
+
+[#355]: https://github.com/MystenLabs/sui-rust-sdk/pull/355
+
 # [0.5.0] - 2026-12-01
 
 ## Added

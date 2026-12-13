@@ -57,6 +57,18 @@ impl MultisigVerifier {
             ) => crate::secp256r1::Secp256r1VerifyingKey::new(r1_public_key)?
                 .verify(message, r1_signature),
 
+            #[cfg(not(feature = "secp384r1"))]
+            (MultisigMemberPublicKey::Secp384r1(_), MultisigMemberSignature::Secp384r1(_)) => Err(
+                SignatureError::from_source("support for secp384r1 is not enabled"),
+            ),
+            #[cfg(feature = "secp384r1")]
+            (
+                MultisigMemberPublicKey::Secp384r1(public_key),
+                MultisigMemberSignature::Secp384r1(signature),
+            ) => {
+                crate::secp384r1::Secp384r1VerifyingKey::new(public_key)?.verify(message, signature)
+            }
+
             #[cfg(not(feature = "zklogin"))]
             (MultisigMemberPublicKey::ZkLogin(_), MultisigMemberSignature::ZkLogin(_)) => Err(
                 SignatureError::from_source("support for zklogin is not enabled"),
@@ -415,6 +427,13 @@ fn multisig_pubkey_and_signature_from_user_signature(
         }) => Ok((
             MultisigMemberPublicKey::MlDsa65(public_key),
             MultisigMemberSignature::MlDsa65(signature),
+        )),
+        UserSignature::Simple(SimpleSignature::Secp384r1 {
+            signature,
+            public_key,
+        }) => Ok((
+            MultisigMemberPublicKey::Secp384r1(public_key),
+            MultisigMemberSignature::Secp384r1(signature),
         )),
 
         #[cfg(not(feature = "zklogin"))]

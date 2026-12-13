@@ -6,6 +6,7 @@ mod multisig;
 mod passkey;
 mod secp256k1;
 mod secp256r1;
+mod secp384r1;
 mod signature;
 mod validator;
 mod zklogin;
@@ -32,6 +33,8 @@ pub use secp256k1::Secp256k1PublicKey;
 pub use secp256k1::Secp256k1Signature;
 pub use secp256r1::Secp256r1PublicKey;
 pub use secp256r1::Secp256r1Signature;
+pub use secp384r1::Secp384r1PublicKey;
+pub use secp384r1::Secp384r1Signature;
 pub use signature::SignatureScheme;
 pub use signature::SimpleSignature;
 pub use signature::UserSignature;
@@ -171,6 +174,7 @@ impl_base64_helper!(Base64Array32, Base64Display32, Base64FromStr32, test32, 32)
 impl_base64_helper!(Base64Array33, Base64Display33, Base64FromStr33, test33, 33);
 impl_base64_helper!(Base64Array34, Base64Display34, Base64FromStr34, test34, 34);
 impl_base64_helper!(Base64Array48, Base64Display48, Base64FromStr48, test48, 48);
+impl_base64_helper!(Base64Array49, Base64Display49, Base64FromStr49, test49, 49);
 impl_base64_helper!(Base64Array64, Base64Display64, Base64FromStr64, test64, 64);
 impl_base64_helper!(Base64Array96, Base64Display96, Base64FromStr96, test96, 96);
 impl_base64_helper!(
