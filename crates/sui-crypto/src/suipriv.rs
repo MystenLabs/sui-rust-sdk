@@ -2,9 +2,9 @@
 //!
 //! Both formats carry the same payload of `flag || private_key`, where the
 //! leading flag byte is the `SignatureScheme` flag for the contained key
-//! (`0x00` for Ed25519, `0x01` for Secp256k1, `0x02` for Secp256r1). The
-//! payload has two wire encodings, mirroring the Sui CLI and the `sui-types`
-//! crate:
+//! (`0x00` for Ed25519, `0x01` for Secp256k1, `0x02` for Secp256r1, `0x07`
+//! for ML-DSA-65, `0x09` for Secp384r1). The payload has two wire encodings,
+//! mirroring the Sui CLI and the `sui-types` crate:
 //!
 //! - `bech32`: a Bech32 (BIP-173) string with the human-readable part
 //!   `suiprivkey`, produced by `sui keytool generate` and `sui keytool

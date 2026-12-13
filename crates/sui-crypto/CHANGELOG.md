@@ -1,3 +1,15 @@
+# Unreleased
+
+## Added
+- secp384r1 (NIST P-384) ECDSA signing and verification behind the new
+  `secp384r1` feature: `Secp384r1PrivateKey`, `Secp384r1VerifyingKey`, and
+  `Secp384r1Verifier` in a new `secp384r1` module, with `suiprivkey` and
+  Base64 import and export, and secp384r1 support in `SimpleKeypair`,
+  `SimpleVerifiyingKey`, `SimpleVerifier`, and multisig verification. As in
+  Sui, signing hashes with SHA-384, uses RFC 6979 nonces and returns a low
+  `s`, and verification rejects a high `s` and any public key that is not
+  SEC1 compressed. PEM and DER encoding are not supported for secp384r1
+
 # [0.5.0] - 2026-12-01
 
 ## Added
