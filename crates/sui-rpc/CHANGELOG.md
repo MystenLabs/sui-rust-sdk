@@ -1,3 +1,13 @@
+# Unreleased
+
+## Changed
+
+- reserve the `zklogin_v2` field numbers removed in [#355]
+  (`UserSignature` 7, `MultisigMemberSignature` 5) so they cannot be
+  reused, matching sui-apis
+
+[#355]: https://github.com/MystenLabs/sui-rust-sdk/pull/355
+
 # [0.5.0] - 2026-12-01
 
 ## Breaking
