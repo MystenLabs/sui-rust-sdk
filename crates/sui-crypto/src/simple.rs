@@ -1064,7 +1064,6 @@ mod test {
         ed25519: Ed25519PrivateKey,
         secp256k1: Secp256k1PrivateKey,
         secp256r1: Secp256r1PrivateKey,
-        secp384r1: Secp384r1PrivateKey,
         message: Vec<u8>,
         seed: u64,
     ) {
@@ -1076,7 +1075,6 @@ mod test {
             SimpleKeypair::from(ed25519),
             SimpleKeypair::from(secp256k1),
             SimpleKeypair::from(secp256r1),
-            SimpleKeypair::from(secp384r1),
         ] {
             let expected: UserSignature = keypair.try_sign(&message).unwrap();
             let signature: UserSignature = keypair
@@ -1091,7 +1089,6 @@ mod test {
         ed25519: Ed25519PrivateKey,
         secp256k1: Secp256k1PrivateKey,
         secp256r1: Secp256r1PrivateKey,
-        secp384r1: Secp384r1PrivateKey,
         mldsa65: MlDsa65PrivateKey,
     ) {
         // SimpleVerifiyingKey::derive_address must agree with the address
@@ -1108,13 +1105,28 @@ mod test {
         let keypair = SimpleKeypair::from(secp256r1);
         assert_eq!(keypair.verifying_key().derive_address(), expected);
 
-        let expected = secp384r1.public_key().derive_address();
-        let keypair = SimpleKeypair::from(secp384r1);
-        assert_eq!(keypair.verifying_key().derive_address(), expected);
-
         let expected = mldsa65.public_key().derive_address();
         let keypair = SimpleKeypair::from(mldsa65);
         assert_eq!(keypair.verifying_key().derive_address(), expected);
+    }
+
+    // The two checks above for secp384r1, in a test of their own: P-384 is
+    // slow in debug builds, so it runs fewer cases.
+    #[proptest(cases = 32)]
+    fn secp384r1_simple_keypair(signer: Secp384r1PrivateKey, message: Vec<u8>, seed: u64) {
+        use crate::test_util::TestRng;
+        use signature::RandomizedSigner;
+        use signature::Signer;
+
+        let expected = signer.public_key().derive_address();
+        let keypair = SimpleKeypair::from(signer);
+        assert_eq!(keypair.verifying_key().derive_address(), expected);
+
+        let expected: UserSignature = keypair.try_sign(&message).unwrap();
+        let signature: UserSignature = keypair
+            .try_sign_with_rng(&mut TestRng(seed), &message)
+            .unwrap();
+        assert_eq!(signature, expected);
     }
 
     // Round-trip and rejection tests for the suiprivkey Bech32 format.
@@ -1193,7 +1205,8 @@ mod test {
             Secp256r1PrivateKey::from_suiprivkey(&encoded).unwrap_err();
         }
 
-        #[proptest]
+        // P-384 is slow in debug builds, so this runs fewer cases.
+        #[proptest(cases = 32)]
         fn secp384r1_round_trip(signer: Secp384r1PrivateKey) {
             let encoded = signer.to_suiprivkey().unwrap();
             let decoded = Secp384r1PrivateKey::from_suiprivkey(&encoded).unwrap();
@@ -1338,7 +1351,8 @@ mod test {
             Secp256r1PrivateKey::from_base64(&encoded).unwrap_err();
         }
 
-        #[proptest]
+        // P-384 is slow in debug builds, so this runs fewer cases.
+        #[proptest(cases = 32)]
         fn secp384r1_round_trip(signer: Secp384r1PrivateKey) {
             let encoded = signer.to_base64();
             let decoded = Secp384r1PrivateKey::from_base64(&encoded).unwrap();
