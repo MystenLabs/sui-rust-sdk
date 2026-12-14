@@ -448,7 +448,8 @@ mod test {
         assert_eq!(multisig, UserSignature::from_bytes(&bytes).unwrap());
     }
 
-    #[proptest]
+    // P-384 is slow in debug builds, so this runs fewer cases.
+    #[proptest(cases = 32)]
     fn personal_message_signing(signer: Secp384r1PrivateKey, message: Vec<u8>) {
         let message = PersonalMessage(message.into());
         let signature = signer.sign_personal_message(&message).unwrap();
