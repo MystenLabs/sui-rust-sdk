@@ -29933,6 +29933,7 @@ impl serde::Serialize for SignatureScheme {
             Self::Zklogin => "ZKLOGIN",
             Self::Passkey => "PASSKEY",
             Self::Mldsa65 => "MLDSA65",
+            Self::Secp384r1 => "SECP384R1",
         };
         serializer.serialize_str(variant)
     }
@@ -29952,6 +29953,7 @@ impl<'de> serde::Deserialize<'de> for SignatureScheme {
             "ZKLOGIN",
             "PASSKEY",
             "MLDSA65",
+            "SECP384R1",
         ];
         struct GeneratedVisitor;
         impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
@@ -30003,6 +30005,7 @@ impl<'de> serde::Deserialize<'de> for SignatureScheme {
                     "ZKLOGIN" => Ok(SignatureScheme::Zklogin),
                     "PASSKEY" => Ok(SignatureScheme::Passkey),
                     "MLDSA65" => Ok(SignatureScheme::Mldsa65),
+                    "SECP384R1" => Ok(SignatureScheme::Secp384r1),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }

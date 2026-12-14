@@ -73,3 +73,12 @@ fn test_protobuf_roundtrip_transaction_no_bcs(instance: Transaction) {
     let deser_from_json = serde_json::from_str::<super::Transaction>(&json).unwrap();
     assert_eq!(proto, deser_from_json);
 }
+
+#[proptest]
+fn test_protobuf_roundtrip_user_signature_no_bcs(instance: UserSignature) {
+    let mut proto = super::UserSignature::from(instance.to_owned());
+    proto.bcs = None; // Force BCS to be removed
+
+    let t_from_p = UserSignature::try_from(&proto).unwrap();
+    assert_eq!(instance, t_from_p);
+}

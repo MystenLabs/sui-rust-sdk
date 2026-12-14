@@ -996,6 +996,14 @@ pub enum ErrorReason {
     /// highest checkpoint the server can serve for state reads (`bound` is
     /// "at_checkpoint" or "cursor").
     ///
+    /// A request that carries the `x-sui-min-checkpoint` header asks the server
+    /// to answer only once it can serve data up to that checkpoint, the
+    /// client's floor. A server that does not reach the floor in time, or is
+    /// too far below it to wait, returns this with `UNAVAILABLE` (not
+    /// `OUT_OF_RANGE`) and `bound` "min_checkpoint". The fullnode and kv-rpc
+    /// both send it. The client saw that checkpoint on another replica, so it
+    /// may resend the request at once, preferably to another replica.
+    ///
     /// Example of an ErrorInfo for a descending query's `before` cursor at
     /// checkpoint 1205, sent to a server whose latest indexed checkpoint is 1199:
     ///
@@ -1013,16 +1021,18 @@ pub enum ErrorReason {
     /// Metadata, with checkpoints as decimal strings:
     ///
     /// * `bound`: what reads above the indexed data: "cursor" for a `before` or
-    ///   `after` cursor, or the name of the request field, such as
-    ///   "start_checkpoint", "end_checkpoint" or "at_checkpoint".
-    /// * `requestedCheckpoint`: the checkpoint recorded in the cursor, or the
-    ///   value of the request field. For a `ListObjectVersions` cursor refused
-    ///   by its version, it is `firstUnavailableCheckpoint`; for
-    ///   `ListObjectVersions` cursors refused by the checkpoints they record, it
-    ///   is the lowest of those checkpoints.
+    ///   `after` cursor, "min_checkpoint" for the `x-sui-min-checkpoint` header,
+    ///   or the name of the request field, such as "start_checkpoint",
+    ///   "end_checkpoint" or "at_checkpoint".
+    /// * `requestedCheckpoint`: the checkpoint recorded in the cursor, the
+    ///   header's checkpoint, or the value of the request field. For a
+    ///   `ListObjectVersions` cursor refused by its version, it is
+    ///   `firstUnavailableCheckpoint`; for `ListObjectVersions` cursors refused
+    ///   by the checkpoints they record, it is the lowest of those checkpoints.
     /// * `firstUnavailableCheckpoint`: the lowest checkpoint this server has not
     ///   indexed, one above its latest indexed checkpoint, or "0" if it has
-    ///   indexed none.
+    ///   indexed none. For "min_checkpoint", one above the checkpoint the
+    ///   server could serve the method at.
     AboveLatestAvailable = 5,
     /// The request needs ledger data this server has pruned. The `LedgerService`
     /// `ListCheckpoints`, `ListTransactions` and `ListEvents` RPCs return this
@@ -1164,15 +1174,25 @@ pub enum ErrorReason {
     ///
     /// Metadata:
     ///
-    /// * `cause`: the temporary state that stops the server, such as
-    ///   "index_empty" (its index holds no data yet), "restore_backfill" (it is
-    ///   backfilling history restored from a snapshot), "history_catching_up"
-    ///   (its indexes trail its live state), "checkpoint_unavailable" (the
-    ///   requested checkpoint lies within the server's retained checkpoint range
-    ///   for state reads, but this replica cannot serve it yet, for example while
-    ///   refilling after a restart), or "pruning_race" (an indexed object version
-    ///   could not be loaded during a checkpoint-pinned read). More causes may be
-    ///   added.
+    /// * `cause`: the temporary state that stops the server. The server that
+    ///   sends each cause is in parentheses:
+    ///
+    ///   * "starting" (fullnode, kv-rpc): the server has not yet established the
+    ///     checkpoint it serves requests at. The fullnode sends it only for
+    ///     requests carrying `x-sui-min-checkpoint`; kv-rpc for every request
+    ///     until its first served height.
+    ///   * "index_empty" (fullnode): its index holds no data yet.
+    ///   * "restore_backfill" (fullnode): it is backfilling history restored from
+    ///     a snapshot.
+    ///   * "history_catching_up" (fullnode): its indexes trail its live state.
+    ///   * "checkpoint_unavailable" (fullnode): the requested checkpoint lies
+    ///     within the server's retained checkpoint range for state reads, but
+    ///     this replica cannot serve it yet, for example while refilling after a
+    ///     restart.
+    ///   * "pruning_race" (fullnode): an indexed object version could not be
+    ///     loaded during a checkpoint-pinned read.
+    ///
+    ///   More causes may be added.
     NotReady = 9,
     /// The request needs an older version of an object that this server no
     /// longer holds: the server keeps only the latest version of each object,
@@ -7084,7 +7104,8 @@ pub mod user_signature {
     #[non_exhaustive]
     #[derive(Clone, PartialEq, ::prost::Oneof)]
     pub enum Signature {
-        /// Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+        /// Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+        /// secp384r1.
         #[prost(message, tag = "3")]
         Simple(super::SimpleSignature),
         /// The multisig aggregated signature if scheme is `MULTISIG`.
@@ -7098,7 +7119,7 @@ pub mod user_signature {
         Passkey(super::PasskeyAuthenticator),
     }
 }
-/// Either an ed25519, secp256k1, secp256r1 or mldsa65 signature
+/// Either an ed25519, secp256k1, secp256r1, mldsa65 or secp384r1 signature
 #[non_exhaustive]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SimpleSignature {
@@ -7129,7 +7150,8 @@ pub struct MultisigMemberPublicKey {
     /// The signature scheme of this public key.
     #[prost(enumeration = "SignatureScheme", optional, tag = "1")]
     pub scheme: ::core::option::Option<i32>,
-    /// Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65.
+    /// Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65 |
+    /// secp384r1.
     #[prost(bytes = "bytes", optional, tag = "2")]
     pub public_key: ::core::option::Option<::prost::bytes::Bytes>,
     /// A zklogin public identifier if scheme is zklogin.
@@ -7187,7 +7209,8 @@ pub struct MultisigMemberSignature {
     /// The signature scheme of this signature.
     #[prost(enumeration = "SignatureScheme", optional, tag = "1")]
     pub scheme: ::core::option::Option<i32>,
-    /// Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+    /// Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+    /// secp384r1.
     #[prost(bytes = "bytes", optional, tag = "2")]
     pub signature: ::core::option::Option<::prost::bytes::Bytes>,
     /// The zklogin authenticator if scheme is `ZKLOGIN`.
@@ -7371,6 +7394,7 @@ pub enum SignatureScheme {
     Zklogin = 5,
     Passkey = 6,
     Mldsa65 = 7,
+    Secp384r1 = 9,
 }
 impl SignatureScheme {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -7387,6 +7411,7 @@ impl SignatureScheme {
             Self::Zklogin => "ZKLOGIN",
             Self::Passkey => "PASSKEY",
             Self::Mldsa65 => "MLDSA65",
+            Self::Secp384r1 => "SECP384R1",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -7400,6 +7425,7 @@ impl SignatureScheme {
             "ZKLOGIN" => Some(Self::Zklogin),
             "PASSKEY" => Some(Self::Passkey),
             "MLDSA65" => Some(Self::Mldsa65),
+            "SECP384R1" => Some(Self::Secp384r1),
             _ => None,
         }
     }
