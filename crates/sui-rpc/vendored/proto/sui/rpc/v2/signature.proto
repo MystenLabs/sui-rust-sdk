@@ -11,6 +11,9 @@ import "sui/rpc/v2/signature_scheme.proto";
 
 // A signature from a user.
 message UserSignature {
+  reserved 7;
+  reserved "zklogin_v2";
+
   // This signature serialized as as BCS.
   //
   // When provided as input this will support both the form that is length
@@ -21,7 +24,8 @@ message UserSignature {
   optional SignatureScheme scheme = 2;
 
   oneof signature {
-    // Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+    // Simple signature if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+    // secp384r1.
     SimpleSignature simple = 3;
 
     // The multisig aggregated signature if scheme is `MULTISIG`.
@@ -35,7 +39,7 @@ message UserSignature {
   }
 }
 
-// Either an ed25519, secp256k1, secp256r1 or mldsa65 signature
+// Either an ed25519, secp256k1, secp256r1, mldsa65 or secp384r1 signature
 message SimpleSignature {
   // The signature scheme of this signature.
   optional SignatureScheme scheme = 1;
@@ -59,7 +63,8 @@ message MultisigMemberPublicKey {
   // The signature scheme of this public key.
   optional SignatureScheme scheme = 1;
 
-  // Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65.
+  // Public key bytes if scheme is ed25519 | secp256k1 | secp256r1 | passkey | mldsa65 |
+  // secp384r1.
   optional bytes public_key = 2;
 
   // A zklogin public identifier if scheme is zklogin.
@@ -102,10 +107,14 @@ message MultisigAggregatedSignature {
 
 // A signature from a member of a multisig committee.
 message MultisigMemberSignature {
+  reserved 5;
+  reserved "zklogin_v2";
+
   // The signature scheme of this signature.
   optional SignatureScheme scheme = 1;
 
-  // Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65.
+  // Signature bytes if scheme is ed25519 | secp256k1 | secp256r1 | mldsa65 |
+  // secp384r1.
   optional bytes signature = 2;
 
   // The zklogin authenticator if scheme is `ZKLOGIN`.
