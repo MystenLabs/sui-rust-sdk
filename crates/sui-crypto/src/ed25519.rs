@@ -95,17 +95,12 @@ impl Ed25519PrivateKey {
     #[cfg_attr(doc_cfg, doc(cfg(feature = "pem")))]
     /// Serialize this private key as PEM-encoded PKCS#8
     pub fn to_pem(&self) -> Result<String, SignatureError> {
-        use pkcs8::EncodePrivateKey;
+        use ed25519_dalek::pkcs8::EncodePrivateKey;
 
         self.0
-            .to_pkcs8_pem(pkcs8::LineEnding::default())
+            .to_pkcs8_pem(Default::default())
             .map_err(SignatureError::from_source)
             .map(|pem| (*pem).to_owned())
-    }
-
-    #[cfg(feature = "pem")]
-    pub(crate) fn from_dalek(private_key: ed25519_dalek::SigningKey) -> Self {
-        Self(private_key)
     }
 
     /// Build a key from the scheme flag and key bytes of a decoded
@@ -165,9 +160,9 @@ impl Ed25519PrivateKey {
 
 impl Signer<Ed25519Signature> for Ed25519PrivateKey {
     fn try_sign(&self, msg: &[u8]) -> Result<Ed25519Signature, SignatureError> {
-        self.0
-            .try_sign(msg)
+        ed25519_dalek::Signer::try_sign(&self.0, msg)
             .map(|signature| Ed25519Signature::new(signature.to_bytes()))
+            .map_err(SignatureError::from_source)
     }
 }
 
@@ -193,7 +188,9 @@ pub struct Ed25519VerifyingKey(ed25519_dalek::VerifyingKey);
 
 impl Ed25519VerifyingKey {
     pub fn new(public_key: &Ed25519PublicKey) -> Result<Self, SignatureError> {
-        ed25519_dalek::VerifyingKey::from_bytes(public_key.inner()).map(Self)
+        ed25519_dalek::VerifyingKey::from_bytes(public_key.inner())
+            .map(Self)
+            .map_err(SignatureError::from_source)
     }
 
     pub fn public_key(&self) -> Ed25519PublicKey {
@@ -213,7 +210,7 @@ impl Ed25519VerifyingKey {
     #[cfg_attr(doc_cfg, doc(cfg(feature = "pem")))]
     /// Serialize this public key as DER-encoded data
     pub fn to_der(&self) -> Result<Vec<u8>, SignatureError> {
-        use pkcs8::EncodePublicKey;
+        use ed25519_dalek::pkcs8::EncodePublicKey;
 
         self.0
             .to_public_key_der()
@@ -234,23 +231,20 @@ impl Ed25519VerifyingKey {
     #[cfg_attr(doc_cfg, doc(cfg(feature = "pem")))]
     /// Serialize this public key into PEM format
     pub fn to_pem(&self) -> Result<String, SignatureError> {
-        use pkcs8::EncodePublicKey;
+        use ed25519_dalek::pkcs8::EncodePublicKey;
 
         self.0
-            .to_public_key_pem(pkcs8::LineEnding::default())
+            .to_public_key_pem(Default::default())
             .map_err(SignatureError::from_source)
-    }
-
-    #[cfg(feature = "pem")]
-    pub(crate) fn from_dalek(verifying_key: ed25519_dalek::VerifyingKey) -> Self {
-        Self(verifying_key)
     }
 }
 
 impl Verifier<Ed25519Signature> for Ed25519VerifyingKey {
     fn verify(&self, message: &[u8], signature: &Ed25519Signature) -> Result<(), SignatureError> {
         let signature = ed25519_dalek::Signature::from_bytes(signature.inner());
-        self.0.verify_strict(message, &signature)
+        self.0
+            .verify_strict(message, &signature)
+            .map_err(SignatureError::from_source)
     }
 }
 
