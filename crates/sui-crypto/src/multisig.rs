@@ -92,6 +92,26 @@ impl MultisigVerifier {
                 zklogin_verifier.verify(message, zklogin_authenticator.as_ref())
             }
 
+            #[cfg(not(feature = "zklogin"))]
+            (
+                MultisigMemberPublicKey::VersionedZkLogin(_),
+                MultisigMemberSignature::VersionedZkLogin(_),
+            ) => Err(SignatureError::from_source(
+                "support for zklogin is not enabled",
+            )),
+            #[cfg(feature = "zklogin")]
+            (
+                MultisigMemberPublicKey::VersionedZkLogin(id),
+                MultisigMemberSignature::VersionedZkLogin(auth),
+            ) => {
+                if *id != auth.public_identifier() {
+                    return Err(SignatureError::from_source("V2 member identifier mismatch"));
+                }
+                self.zklogin_verifier()
+                    .ok_or_else(|| SignatureError::from_source("no zklogin verifier provided"))?
+                    .verify(message, auth.as_ref())
+            }
+
             #[cfg(not(feature = "passkey"))]
             (MultisigMemberPublicKey::Passkey(_), MultisigMemberSignature::Passkey(_)) => Err(
                 SignatureError::from_source("support for passkey is not enabled"),
@@ -269,17 +289,14 @@ impl Verifier<UserSignature> for UserSignatureVerifier {
             }
             UserSignature::Multisig(multisig) => self.inner.verify(message, multisig),
             #[cfg(not(feature = "zklogin"))]
-            UserSignature::ZkLogin(_) => Err(SignatureError::from_source(
-                "support for zklogin is not enabled",
-            )),
+            UserSignature::ZkLogin(_) | UserSignature::VersionedZkLogin(_) => Err(
+                SignatureError::from_source("support for zklogin is not enabled"),
+            ),
             #[cfg(feature = "zklogin")]
-            UserSignature::ZkLogin(zklogin_authenticator) => {
-                let zklogin_verifier = self
-                    .zklogin_verifier()
-                    .ok_or_else(|| SignatureError::from_source("no zklogin verifier provided"))?;
-
-                zklogin_verifier.verify(message, zklogin_authenticator.as_ref())
-            }
+            UserSignature::ZkLogin(_) | UserSignature::VersionedZkLogin(_) => self
+                .zklogin_verifier()
+                .ok_or_else(|| SignatureError::from_source("no zklogin verifier provided"))?
+                .verify(message, signature),
             #[cfg(not(feature = "passkey"))]
             UserSignature::Passkey(_) => Err(SignatureError::from_source(
                 "support for passkey is not enabled",
@@ -437,8 +454,13 @@ fn multisig_pubkey_and_signature_from_user_signature(
         )),
 
         #[cfg(not(feature = "zklogin"))]
-        UserSignature::ZkLogin(_) => Err(SignatureError::from_source(
-            "support for zklogin is not enabled",
+        UserSignature::ZkLogin(_) | UserSignature::VersionedZkLogin(_) => Err(
+            SignatureError::from_source("support for zklogin is not enabled"),
+        ),
+        #[cfg(feature = "zklogin")]
+        UserSignature::VersionedZkLogin(auth) => Ok((
+            MultisigMemberPublicKey::VersionedZkLogin(auth.public_identifier()),
+            MultisigMemberSignature::VersionedZkLogin(auth),
         )),
         #[cfg(feature = "zklogin")]
         UserSignature::ZkLogin(zklogin_authenticator) => {

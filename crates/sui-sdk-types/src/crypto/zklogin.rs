@@ -33,6 +33,512 @@ pub struct ZkLoginAuthenticator {
     pub signature: SimpleSignature,
 }
 
+/// A zkLogin authenticator using the V2 circuit and address derivation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+pub enum VersionedZkLoginAuthenticator {
+    /// V2 proof with an optional enclave signer.
+    V2(ZkLoginWithEnclave),
+}
+
+#[cfg(feature = "serde")]
+#[cfg_attr(doc_cfg, doc(cfg(feature = "serde")))]
+impl VersionedZkLoginAuthenticator {
+    /// Serialize with the dedicated 0x08 signature flag.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = vec![crate::SignatureScheme::VersionedZkLogin.to_u8()];
+        bytes.extend(
+            bcs::to_bytes(&v2_serialization::RawVersionedAuthenticatorRef::from(self))
+                .expect("versioned zkLogin authenticator serializes"),
+        );
+        bytes
+    }
+
+    /// Decode a complete, flagged versioned zkLogin signature.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, bcs::Error> {
+        if bytes.first() != Some(&crate::SignatureScheme::VersionedZkLogin.to_u8()) {
+            return Err(serde::de::Error::custom("invalid versioned zkLogin flag"));
+        }
+        let raw: v2_serialization::RawVersionedAuthenticator = bcs::from_bytes(&bytes[1..])?;
+        Ok(raw.into())
+    }
+}
+
+/// Address commitment byte. RPC enum values are mapped separately.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+#[repr(u8)]
+pub enum ZkLoginSecondSignatureKind {
+    None = 0,
+    EnokiEnclave = 1,
+}
+
+/// Versioned public identity used by multisig committees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+pub enum VersionedZkLoginPublicIdentifier {
+    V2(ZkLoginPublicIdentifierV2),
+}
+
+/// Public fields committed to by a V2 address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+pub struct ZkLoginPublicIdentifierV2 {
+    #[cfg_attr(
+        feature = "serde",
+        serde(deserialize_with = "ZkLoginPublicIdentifierV2::deserialize_issuer")
+    )]
+    #[cfg_attr(feature = "proptest", strategy("[a-z]{1,32}"))]
+    iss: String,
+    #[cfg_attr(feature = "serde", serde(with = "v2_serialization::hex0x_bytes"))]
+    pub address_seed_sha256: [u8; 32],
+    pub second_signature_kind: ZkLoginSecondSignatureKind,
+}
+
+impl ZkLoginPublicIdentifierV2 {
+    /// Construct an identity whose issuer fits in the circuit and one-byte address length.
+    pub fn new(
+        iss: String,
+        address_seed_sha256: [u8; 32],
+        second_signature_kind: ZkLoginSecondSignatureKind,
+    ) -> Option<Self> {
+        if iss.is_empty() || iss.len() > 174 {
+            return None;
+        }
+        Some(Self {
+            iss,
+            address_seed_sha256,
+            second_signature_kind,
+        })
+    }
+
+    /// Return the decoded issuer used in the address.
+    pub fn iss(&self) -> &str {
+        &self.iss
+    }
+
+    /// Enforce issuer bounds on committee deserialization too.
+    #[cfg(feature = "serde")]
+    fn deserialize_issuer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+        let iss = <String as serde::Deserialize>::deserialize(d)?;
+        if iss.is_empty() || iss.len() > 174 {
+            return Err(serde::de::Error::custom("invalid V2 issuer"));
+        }
+        Ok(iss)
+    }
+}
+
+impl ZkLoginWithEnclave {
+    /// Derive public metadata from the proof inputs and selected signer mode.
+    pub fn public_identifier(&self) -> ZkLoginPublicIdentifierV2 {
+        ZkLoginPublicIdentifierV2 {
+            iss: self.inputs.issuer.clone(),
+            address_seed_sha256: self.inputs.address_seed_sha256,
+            second_signature_kind: match self.second_signature {
+                ZkLoginSecondSignature::None => ZkLoginSecondSignatureKind::None,
+                ZkLoginSecondSignature::EnokiEnclave(_) => ZkLoginSecondSignatureKind::EnokiEnclave,
+            },
+        }
+    }
+}
+
+impl VersionedZkLoginAuthenticator {
+    /// Derive the committee member identifier for this authenticator.
+    pub fn public_identifier(&self) -> VersionedZkLoginPublicIdentifier {
+        match self {
+            Self::V2(v) => VersionedZkLoginPublicIdentifier::V2(v.public_identifier()),
+        }
+    }
+}
+
+/// The V2 proof, its ephemeral user signature, and the second signer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+pub struct ZkLoginWithEnclave {
+    pub inputs: ZkLoginInputsV2,
+    pub max_epoch: EpochId,
+    pub user_signature: SimpleSignature,
+    pub second_signature: ZkLoginSecondSignature,
+}
+
+/// The second signer selected by the V2 address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+pub enum ZkLoginSecondSignature {
+    /// No second signer. The address commits to 0x00.
+    None,
+    /// Signature from a registered Enoki enclave key. The address commits to 0x01.
+    EnokiEnclave(ZkLoginEnclaveSignature),
+}
+
+/// The BCS variant tag selects the entire enclave scheme, including how the key
+/// is identified. A scheme without an index must use a new variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde_derive::Serialize, serde_derive::Deserialize)
+)]
+#[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
+pub enum ZkLoginEnclaveSignature {
+    /// 0x00 || key_index || ECDSA P-384 signature (96 bytes, r || s).
+    IndexedP384 {
+        /// Slot in the on-chain guardian registry.
+        key_index: u8,
+        sig: crate::Secp384r1Signature,
+    },
+}
+
+/// Trusted public key registered for a zkLogin enclave signer slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ZkLoginEnclavePublicKey {
+    Secp384r1(crate::Secp384r1PublicKey),
+}
+
+impl ZkLoginEnclavePublicKey {
+    /// Parse a flagged enclave public key (`flag || key`) stored in the on-chain guardian registry.
+    pub fn from_flagged_bytes(bytes: &[u8]) -> Result<Self, InvalidZkLoginAuthenticatorError> {
+        let Some((flag, key)) = bytes.split_first() else {
+            return Err(InvalidZkLoginAuthenticatorError::new("empty enclave key"));
+        };
+        let scheme = crate::SignatureScheme::from_byte(*flag)
+            .map_err(|_| InvalidZkLoginAuthenticatorError::new("unknown enclave key scheme"))?;
+        match scheme {
+            crate::SignatureScheme::Secp384r1 => crate::Secp384r1PublicKey::from_bytes(key)
+                .map(Self::Secp384r1)
+                .map_err(|_| InvalidZkLoginAuthenticatorError::new("invalid P-384 enclave key")),
+            _ => Err(InvalidZkLoginAuthenticatorError::new(
+                "unsupported enclave key scheme",
+            )),
+        }
+    }
+}
+
+impl From<crate::Secp384r1PublicKey> for ZkLoginEnclavePublicKey {
+    fn from(key: crate::Secp384r1PublicKey) -> Self {
+        Self::Secp384r1(key)
+    }
+}
+
+/// V2 inputs returned by the prover, before attaching an optional second signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZkLoginInputsV2 {
+    compressed_proof: [u8; 128],
+    ext_iss_ascii: String,
+    header_json: String,
+    address_seed_sha256: [u8; 32],
+    issuer: String,
+    kid: String,
+}
+
+impl ZkLoginInputsV2 {
+    #[cfg(feature = "serde")]
+    #[cfg_attr(doc_cfg, doc(cfg(feature = "serde")))]
+    pub fn new(
+        compressed_proof: [u8; 128],
+        ext_iss_ascii: String,
+        header_json: String,
+        address_seed_sha256: [u8; 32],
+    ) -> Result<Self, InvalidZkLoginAuthenticatorError> {
+        #[derive(serde_derive::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct IssuerClaim {
+            iss: String,
+        }
+        use base64ct::Encoding;
+        // The circuit bounds the unpadded base64url encoding of the original JSON.
+        if base64ct::Base64UrlUnpadded::encoded_len(header_json.as_bytes()) > 317
+            || !header_json
+                .trim_start_matches([' ', '\t', '\r', '\n'])
+                .starts_with('{')
+        {
+            return Err(InvalidZkLoginAuthenticatorError::new("invalid V2 header"));
+        }
+        if ext_iss_ascii.len() > 174
+            || !ext_iss_ascii.is_ascii()
+            || !ext_iss_ascii.starts_with("\"iss\"")
+        {
+            return Err(InvalidZkLoginAuthenticatorError::new(
+                "invalid V2 issuer claim",
+            ));
+        }
+        let body = ext_iss_ascii
+            .strip_suffix(',')
+            .or_else(|| ext_iss_ascii.strip_suffix('}'))
+            .ok_or_else(|| InvalidZkLoginAuthenticatorError::new("invalid V2 issuer claim"))?;
+        let claim: IssuerClaim = serde_json::from_str(&format!("{{{body}}}"))
+            .map_err(|_| InvalidZkLoginAuthenticatorError::new("invalid V2 issuer claim"))?;
+        if claim.iss.is_empty() {
+            return Err(InvalidZkLoginAuthenticatorError::new("empty V2 issuer"));
+        }
+        let header = JwtHeader::from_json(header_json.as_bytes())?;
+        Ok(Self {
+            compressed_proof,
+            ext_iss_ascii,
+            header_json,
+            address_seed_sha256,
+            issuer: claim.iss,
+            kid: header.kid,
+        })
+    }
+
+    pub fn compressed_proof(&self) -> &[u8; 128] {
+        &self.compressed_proof
+    }
+
+    pub fn ext_iss_ascii(&self) -> &str {
+        &self.ext_iss_ascii
+    }
+
+    pub fn header_json(&self) -> &str {
+        &self.header_json
+    }
+
+    pub fn address_seed_sha256(&self) -> &[u8; 32] {
+        &self.address_seed_sha256
+    }
+
+    /// Normalize Microsoft tenant issuers only for key lookup, as in fastcrypto.
+    pub fn jwk_id(&self) -> JwkId {
+        let iss = if self
+            .issuer
+            .starts_with("https://login.microsoftonline.com/")
+            && self.issuer.ends_with("/v2.0")
+        {
+            "https://login.microsoftonline.com/v2.0".to_owned()
+        } else {
+            self.issuer.clone()
+        };
+        JwkId {
+            iss,
+            kid: self.kid.clone(),
+        }
+    }
+
+    pub fn iss(&self) -> &str {
+        &self.issuer
+    }
+}
+
+#[cfg(feature = "proptest")]
+impl proptest::arbitrary::Arbitrary for ZkLoginInputsV2 {
+    type Parameters = ();
+    type Strategy = proptest::strategy::BoxedStrategy<Self>;
+
+    fn arbitrary_with(_: Self::Parameters) -> Self::Strategy {
+        use proptest::prelude::*;
+        (
+            proptest::collection::vec(any::<u8>(), 128),
+            "[a-z]{1,32}",
+            "[a-z0-9]{1,16}",
+            any::<[u8; 32]>(),
+        )
+            .prop_map(|(proof, iss, kid, address_seed_sha256)| {
+                let compressed_proof: [u8; 128] = proof.try_into().unwrap();
+                Self::new(
+                    compressed_proof,
+                    format!("\"iss\":\"https://{iss}.example\","),
+                    format!("{{\"alg\":\"RS256\",\"kid\":\"{kid}\"}}"),
+                    address_seed_sha256,
+                )
+                .unwrap()
+            })
+            .boxed()
+    }
+}
+
+#[cfg(feature = "serde")]
+mod v2_serialization {
+    use super::*;
+    use serde::Deserialize;
+    use serde::Deserializer;
+    use serde::Serialize;
+    use serde::Serializer;
+    use serde_with::DeserializeAs;
+
+    fn serialize_hex0x<S: Serializer>(value: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        let mut hex = String::with_capacity(2 + 2 * value.len());
+        hex.push_str("0x");
+        for byte in value {
+            use std::fmt::Write;
+            write!(hex, "{byte:02x}").expect("writing to a string cannot fail");
+        }
+        serializer.serialize_str(&hex)
+    }
+
+    fn deserialize_hex0x<'de, const N: usize, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<[u8; N], D::Error> {
+        let hex = String::deserialize(deserializer)?;
+        let digits = hex.strip_prefix("0x").unwrap_or(&hex);
+        if digits.len() != 2 * N || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(serde::de::Error::custom("invalid hex byte length"));
+        }
+        let mut bytes = [0; N];
+        let (pairs, _) = digits.as_bytes().as_chunks::<2>();
+        for (byte, pair) in bytes.iter_mut().zip(pairs) {
+            let pair = std::str::from_utf8(pair).map_err(serde::de::Error::custom)?;
+            *byte = u8::from_str_radix(pair, 16).map_err(serde::de::Error::custom)?;
+        }
+        Ok(bytes)
+    }
+
+    pub(super) mod hex0x_bytes {
+        use super::*;
+
+        pub fn serialize<const N: usize, S: Serializer>(
+            value: &[u8; N],
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            if serializer.is_human_readable() {
+                serialize_hex0x(value, serializer)
+            } else {
+                use serde::ser::SerializeTuple;
+                let mut tuple = serializer.serialize_tuple(N)?;
+                for byte in value {
+                    tuple.serialize_element(byte)?;
+                }
+                tuple.end()
+            }
+        }
+
+        pub fn deserialize<'de, const N: usize, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<[u8; N], D::Error> {
+            if deserializer.is_human_readable() {
+                deserialize_hex0x(deserializer)
+            } else {
+                struct ArrayVisitor<const N: usize>;
+                impl<'de, const N: usize> serde::de::Visitor<'de> for ArrayVisitor<N> {
+                    type Value = [u8; N];
+
+                    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        write!(f, "a {N}-byte array")
+                    }
+
+                    fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                        self,
+                        mut seq: A,
+                    ) -> Result<Self::Value, A::Error> {
+                        let mut bytes = [0u8; N];
+                        for (i, slot) in bytes.iter_mut().enumerate() {
+                            *slot = seq
+                                .next_element()?
+                                .ok_or_else(|| serde::de::Error::invalid_length(i, &self))?;
+                        }
+                        Ok(bytes)
+                    }
+                }
+                deserializer.deserialize_tuple(N, ArrayVisitor::<N>)
+            }
+        }
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct InputsV2 {
+        #[serde(with = "hex0x_bytes")]
+        compressed_proof: [u8; 128],
+        ext_iss_ascii: String,
+        header_json: String,
+        #[serde(with = "hex0x_bytes")]
+        address_seed_sha256: [u8; 32],
+    }
+
+    impl Serialize for ZkLoginInputsV2 {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            InputsV2 {
+                compressed_proof: self.compressed_proof,
+                ext_iss_ascii: self.ext_iss_ascii.clone(),
+                header_json: self.header_json.clone(),
+                address_seed_sha256: self.address_seed_sha256,
+            }
+            .serialize(serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for ZkLoginInputsV2 {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let inputs = InputsV2::deserialize(deserializer)?;
+            Self::new(
+                inputs.compressed_proof,
+                inputs.ext_iss_ascii,
+                inputs.header_json,
+                inputs.address_seed_sha256,
+            )
+            .map_err(serde::de::Error::custom)
+        }
+    }
+
+    #[derive(Serialize)]
+    pub(super) enum RawVersionedAuthenticatorRef<'a> {
+        V2(&'a ZkLoginWithEnclave),
+    }
+
+    impl<'a> From<&'a VersionedZkLoginAuthenticator> for RawVersionedAuthenticatorRef<'a> {
+        fn from(value: &'a VersionedZkLoginAuthenticator) -> Self {
+            match value {
+                VersionedZkLoginAuthenticator::V2(v2) => Self::V2(v2),
+            }
+        }
+    }
+
+    #[derive(Deserialize)]
+    pub(super) enum RawVersionedAuthenticator {
+        V2(ZkLoginWithEnclave),
+    }
+
+    impl From<RawVersionedAuthenticator> for VersionedZkLoginAuthenticator {
+        fn from(value: RawVersionedAuthenticator) -> Self {
+            match value {
+                RawVersionedAuthenticator::V2(v2) => Self::V2(v2),
+            }
+        }
+    }
+
+    impl Serialize for VersionedZkLoginAuthenticator {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            if serializer.is_human_readable() {
+                RawVersionedAuthenticatorRef::from(self).serialize(serializer)
+            } else {
+                let bytes = self.to_bytes();
+                serializer.serialize_bytes(&bytes)
+            }
+        }
+    }
+
+    impl<'de> Deserialize<'de> for VersionedZkLoginAuthenticator {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            if deserializer.is_human_readable() {
+                RawVersionedAuthenticator::deserialize(deserializer).map(Into::into)
+            } else {
+                let bytes: std::borrow::Cow<'de, [u8]> =
+                    serde_with::Bytes::deserialize_as(deserializer)?;
+                Self::from_bytes(&bytes).map_err(serde::de::Error::custom)
+            }
+        }
+    }
+}
+
 /// A zklogin groth16 proof and the required inputs to perform proof verification.
 ///
 /// # BCS
@@ -176,8 +682,6 @@ pub struct ZkLoginClaim {
 #[derive(Debug)]
 pub struct InvalidZkLoginAuthenticatorError(String);
 
-#[cfg(feature = "serde")]
-#[cfg_attr(doc_cfg, doc(cfg(feature = "serde")))]
 impl InvalidZkLoginAuthenticatorError {
     fn new<T: Into<String>>(err: T) -> Self {
         Self(err.into())
@@ -347,7 +851,15 @@ impl JwtHeader {
         use base64ct::Base64UrlUnpadded;
         use base64ct::Encoding;
 
-        #[derive(serde_derive::Serialize, serde_derive::Deserialize)]
+        let header_bytes = Base64UrlUnpadded::decode_vec(s)
+            .map_err(|e| InvalidZkLoginAuthenticatorError::new(format!("invalid base64: {e}")))?;
+        Self::from_json(&header_bytes)
+    }
+
+    /// Parse the decoded JWT header shared by both zkLogin versions.
+    #[cfg(feature = "serde")]
+    fn from_json(header_bytes: &[u8]) -> Result<Self, InvalidZkLoginAuthenticatorError> {
+        #[derive(serde_derive::Deserialize)]
         struct Header {
             alg: String,
             kid: String,
@@ -355,9 +867,7 @@ impl JwtHeader {
             typ: Option<String>,
         }
 
-        let header_bytes = Base64UrlUnpadded::decode_vec(s)
-            .map_err(|e| InvalidZkLoginAuthenticatorError::new(format!("invalid base64: {e}")))?;
-        let Header { alg, kid, typ } = serde_json::from_slice(&header_bytes)
+        let Header { alg, kid, typ } = serde_json::from_slice(header_bytes)
             .map_err(|e| InvalidZkLoginAuthenticatorError::new(format!("invalid json: {e}")))?;
         if alg != "RS256" {
             return Err(InvalidZkLoginAuthenticatorError::new(
@@ -633,6 +1143,164 @@ mod test {
     use proptest::prelude::*;
     use std::str::FromStr;
     use test_strategy::proptest;
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn v2_inputs_json_and_bcs_round_trip() {
+        use super::ZkLoginInputsV2;
+        // Captured prover-dev response from fastcrypto's 2048-bit RSA fixture.
+        let mut json = serde_json::json!({
+            "compressedProof": "0x6b083709b177adbb5b3cf54d03f1e538276fa7aa778090cf145b47e0d7ea84818cb62ffe0e254a560bd77a2d1d7552b284edbf1b57cdcb35e99d611180521b269a1bd9db4e0ce79102c88601a803937d05dac62656beebda37ddc3eeb4c5c58b8e7bf1dfb9fafab5be0780afd902d34881e217566227e085ede5912a9dbf3f92",
+            "extIssAscii": "\"iss\":\"https://oauth.sui.io\",",
+            "headerJson": "{\"kid\":\"sui-key-id\",\"typ\":\"JWT\",\"alg\":\"RS256\"}",
+            "addressSeedSha256": "0x3cd10a230aa72aa85f76afba63785a46c33efc4db63f1ce4621d0e31f04616e7"
+        });
+        let inputs: ZkLoginInputsV2 = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(inputs.iss(), "https://oauth.sui.io");
+        assert_eq!(serde_json::to_value(&inputs).unwrap(), json);
+
+        let bytes = bcs::to_bytes(&inputs).unwrap();
+        assert_eq!(
+            bytes.len(),
+            128 + 1 + inputs.ext_iss_ascii().len() + 1 + inputs.header_json().len() + 32
+        );
+        let decoded: ZkLoginInputsV2 = bcs::from_bytes(&bytes).unwrap();
+        assert_eq!(decoded, inputs);
+        for key in ["compressedProof", "addressSeedSha256"] {
+            json[key] = json[key].as_str().unwrap()[2..].into();
+        }
+        assert_eq!(
+            serde_json::from_value::<ZkLoginInputsV2>(json.clone()).unwrap(),
+            inputs
+        );
+        for header in [
+            r#"["RS256","key",null]"#,
+            r#"{"alg":"none","kid":"key"}"#,
+            r#"{"alg":"RS256"}"#,
+        ] {
+            json["headerJson"] = header.into();
+            assert!(serde_json::from_value::<ZkLoginInputsV2>(json.clone()).is_err());
+        }
+        json["headerJson"] = format!("{:238}", inputs.header_json()).into();
+        assert!(serde_json::from_value::<ZkLoginInputsV2>(json).is_err());
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn v2_microsoft_key_lookup_preserves_address_issuer() {
+        let inputs = super::ZkLoginInputsV2::new(
+            [0; 128],
+            r#""iss":"https://login.microsoftonline.com/tenant/v2.0","#.to_owned(),
+            r#"{"alg":"RS256","kid":"id"}"#.to_owned(),
+            [0; 32],
+        )
+        .unwrap();
+        assert_eq!(
+            inputs.iss(),
+            "https://login.microsoftonline.com/tenant/v2.0"
+        );
+        assert_eq!(
+            inputs.jwk_id().iss,
+            "https://login.microsoftonline.com/v2.0"
+        );
+        assert_eq!(inputs.jwk_id().kid, "id");
+    }
+
+    #[cfg(all(feature = "serde", feature = "hash"))]
+    #[test]
+    fn versioned_authenticator_flag_and_second_signer_address() {
+        use super::*;
+        use crate::Ed25519PublicKey;
+        use crate::Ed25519Signature;
+        use crate::UserSignature;
+        let user_signature = SimpleSignature::Ed25519 {
+            signature: Ed25519Signature::new([0; 64]),
+            public_key: Ed25519PublicKey::new([0; 32]),
+        };
+        let inputs = ZkLoginInputsV2::new(
+            [0; 128],
+            "\"iss\":\"https://issuer.example\",".to_owned(),
+            "{\"alg\":\"RS256\",\"kid\":\"key\"}".to_owned(),
+            [0xab; 32],
+        )
+        .unwrap();
+        let v2 = ZkLoginWithEnclave {
+            inputs,
+            max_epoch: 10,
+            user_signature,
+            second_signature: ZkLoginSecondSignature::None,
+        };
+        let plain = UserSignature::VersionedZkLogin(Box::new(VersionedZkLoginAuthenticator::V2(
+            v2.clone(),
+        )));
+        let bytes = plain.to_bytes();
+        assert_eq!(&bytes[..2], &[0x08, 0x00]);
+        assert_eq!(UserSignature::from_bytes(&bytes).unwrap(), plain);
+        assert_eq!(
+            plain.derive_address(),
+            crate::Address::from_static(
+                "0x2b86244ba4e2775684a1e2079ff97010e8ca6c00d4cb8f196e1038265a370216"
+            )
+        );
+
+        let with_enclave = UserSignature::VersionedZkLogin(Box::new(
+            VersionedZkLoginAuthenticator::V2(ZkLoginWithEnclave {
+                second_signature: ZkLoginSecondSignature::EnokiEnclave(
+                    ZkLoginEnclaveSignature::IndexedP384 {
+                        key_index: 3,
+                        sig: crate::Secp384r1Signature::new([7; 96]),
+                    },
+                ),
+                ..v2
+            }),
+        ));
+        let bytes = with_enclave.to_bytes();
+        assert!(bytes.ends_with(&[&[1, 0, 3][..], &[7; 96]].concat()));
+        let mut unknown = bytes.clone();
+        let flag = unknown.len() - 98;
+        unknown[flag] = 2;
+        assert!(UserSignature::from_bytes(&unknown).is_err());
+        assert!(UserSignature::from_bytes(&bytes[..bytes.len() - 1]).is_err());
+        assert_eq!(UserSignature::from_bytes(&bytes).unwrap(), with_enclave);
+        let json = serde_json::to_value(&with_enclave).unwrap();
+        assert_eq!(
+            serde_json::from_value::<UserSignature>(json).unwrap(),
+            with_enclave
+        );
+        assert_eq!(
+            with_enclave.derive_address(),
+            crate::Address::from_static(
+                "0xa7911c166a7e71f2b740f037c3d9a6d37825b409e43a562ce2913b77cfa0c079"
+            )
+        );
+
+        let UserSignature::VersionedZkLogin(auth) = with_enclave else {
+            unreachable!()
+        };
+        assert_eq!(
+            auth.derive_address(),
+            auth.public_identifier().derive_address()
+        );
+        assert_eq!(
+            auth.public_identifier().scheme(),
+            crate::SignatureScheme::VersionedZkLogin
+        );
+        let pub_id_json = serde_json::to_value(auth.public_identifier()).unwrap();
+        assert!(
+            pub_id_json["V2"]["address_seed_sha256"]
+                .as_str()
+                .unwrap()
+                .starts_with("0x")
+        );
+        let key = crate::MultisigMemberPublicKey::VersionedZkLogin(auth.public_identifier());
+        let committee = crate::MultisigCommittee::new(vec![crate::MultisigMember::new(key, 1)], 1);
+        assert_eq!(
+            committee.derive_address(),
+            crate::Address::from_static(
+                "0x6569d9adb35e0796e12b98893e6fc2ccbe5fa7ae5e1b235db5947ce1f1f572ec"
+            )
+        );
+    }
 
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

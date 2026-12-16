@@ -48,11 +48,20 @@ pub use zklogin::CircomG2;
 pub use zklogin::InvalidZkLoginAuthenticatorError;
 pub use zklogin::Jwk;
 pub use zklogin::JwkId;
+pub use zklogin::VersionedZkLoginAuthenticator;
+pub use zklogin::VersionedZkLoginPublicIdentifier;
 pub use zklogin::ZkLoginAuthenticator;
 pub use zklogin::ZkLoginClaim;
+pub use zklogin::ZkLoginEnclavePublicKey;
+pub use zklogin::ZkLoginEnclaveSignature;
 pub use zklogin::ZkLoginInputs;
+pub use zklogin::ZkLoginInputsV2;
 pub use zklogin::ZkLoginProof;
 pub use zklogin::ZkLoginPublicIdentifier;
+pub use zklogin::ZkLoginPublicIdentifierV2;
+pub use zklogin::ZkLoginSecondSignature;
+pub use zklogin::ZkLoginSecondSignatureKind;
+pub use zklogin::ZkLoginWithEnclave;
 
 //
 // Implement various base64 fixed-size array helpers

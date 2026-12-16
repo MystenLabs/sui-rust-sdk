@@ -14250,6 +14250,7 @@ mod _accessor_impls {
                 scheme: None,
                 public_key: None,
                 zklogin: None,
+                versioned_zklogin: None,
             }
         }
         #[doc(hidden)]
@@ -14317,6 +14318,49 @@ mod _accessor_impls {
             self.set_zklogin(field.into());
             self
         }
+        ///Returns the value of `versioned_zklogin`, or the default value if `versioned_zklogin` is unset.
+        pub fn versioned_zklogin(&self) -> &super::VersionedZkLoginPublicIdentifier {
+            self.versioned_zklogin
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| {
+                    super::VersionedZkLoginPublicIdentifier::default_instance() as _
+                })
+        }
+        ///If `versioned_zklogin` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn versioned_zklogin_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::VersionedZkLoginPublicIdentifier> {
+            self.versioned_zklogin.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `versioned_zklogin`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn versioned_zklogin_mut(
+            &mut self,
+        ) -> &mut super::VersionedZkLoginPublicIdentifier {
+            self.versioned_zklogin.get_or_insert_default()
+        }
+        ///If `versioned_zklogin` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn versioned_zklogin_opt(
+            &self,
+        ) -> Option<&super::VersionedZkLoginPublicIdentifier> {
+            self.versioned_zklogin.as_ref().map(|field| field as _)
+        }
+        ///Sets `versioned_zklogin` with the provided value.
+        pub fn set_versioned_zklogin<T: Into<super::VersionedZkLoginPublicIdentifier>>(
+            &mut self,
+            field: T,
+        ) {
+            self.versioned_zklogin = Some(field.into().into());
+        }
+        ///Sets `versioned_zklogin` with the provided value.
+        pub fn with_versioned_zklogin<T: Into<super::VersionedZkLoginPublicIdentifier>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_versioned_zklogin(field.into());
+            self
+        }
     }
     impl super::MultisigMemberSignature {
         pub const fn const_default() -> Self {
@@ -14325,6 +14369,7 @@ mod _accessor_impls {
                 signature: None,
                 zklogin: None,
                 passkey: None,
+                versioned_zklogin: None,
             }
         }
         #[doc(hidden)]
@@ -14415,6 +14460,49 @@ mod _accessor_impls {
             field: T,
         ) -> Self {
             self.set_passkey(field.into());
+            self
+        }
+        ///Returns the value of `versioned_zklogin`, or the default value if `versioned_zklogin` is unset.
+        pub fn versioned_zklogin(&self) -> &super::VersionedZkLoginAuthenticator {
+            self.versioned_zklogin
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| {
+                    super::VersionedZkLoginAuthenticator::default_instance() as _
+                })
+        }
+        ///If `versioned_zklogin` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn versioned_zklogin_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::VersionedZkLoginAuthenticator> {
+            self.versioned_zklogin.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `versioned_zklogin`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn versioned_zklogin_mut(
+            &mut self,
+        ) -> &mut super::VersionedZkLoginAuthenticator {
+            self.versioned_zklogin.get_or_insert_default()
+        }
+        ///If `versioned_zklogin` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn versioned_zklogin_opt(
+            &self,
+        ) -> Option<&super::VersionedZkLoginAuthenticator> {
+            self.versioned_zklogin.as_ref().map(|field| field as _)
+        }
+        ///Sets `versioned_zklogin` with the provided value.
+        pub fn set_versioned_zklogin<T: Into<super::VersionedZkLoginAuthenticator>>(
+            &mut self,
+            field: T,
+        ) {
+            self.versioned_zklogin = Some(field.into().into());
+        }
+        ///Sets `versioned_zklogin` with the provided value.
+        pub fn with_versioned_zklogin<T: Into<super::VersionedZkLoginAuthenticator>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_versioned_zklogin(field.into());
             self
         }
     }
@@ -21472,6 +21560,74 @@ mod _accessor_impls {
             self.set_passkey(field.into());
             self
         }
+        ///Returns the value of `versioned_zklogin`, or the default value if `versioned_zklogin` is unset.
+        pub fn versioned_zklogin(&self) -> &super::VersionedZkLoginAuthenticator {
+            if let Some(super::user_signature::Signature::VersionedZklogin(field)) = &self
+                .signature
+            {
+                field as _
+            } else {
+                super::VersionedZkLoginAuthenticator::default_instance() as _
+            }
+        }
+        ///If `versioned_zklogin` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn versioned_zklogin_opt(
+            &self,
+        ) -> Option<&super::VersionedZkLoginAuthenticator> {
+            if let Some(super::user_signature::Signature::VersionedZklogin(field)) = &self
+                .signature
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///If `versioned_zklogin` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn versioned_zklogin_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::VersionedZkLoginAuthenticator> {
+            if let Some(super::user_signature::Signature::VersionedZklogin(field)) = &mut self
+                .signature
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///Returns a mutable reference to `versioned_zklogin`.
+        ///If the field is unset, it is first initialized with the default value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn versioned_zklogin_mut(
+            &mut self,
+        ) -> &mut super::VersionedZkLoginAuthenticator {
+            if self.versioned_zklogin_opt_mut().is_none() {
+                self.signature = Some(
+                    super::user_signature::Signature::VersionedZklogin(
+                        super::VersionedZkLoginAuthenticator::default(),
+                    ),
+                );
+            }
+            self.versioned_zklogin_opt_mut().unwrap()
+        }
+        ///Sets `versioned_zklogin` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn set_versioned_zklogin<T: Into<super::VersionedZkLoginAuthenticator>>(
+            &mut self,
+            field: T,
+        ) {
+            self.signature = Some(
+                super::user_signature::Signature::VersionedZklogin(field.into().into()),
+            );
+        }
+        ///Sets `versioned_zklogin` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn with_versioned_zklogin<T: Into<super::VersionedZkLoginAuthenticator>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_versioned_zklogin(field.into());
+            self
+        }
     }
     impl super::Validator {
         pub const fn const_default() -> Self {
@@ -23139,6 +23295,151 @@ mod _accessor_impls {
             self
         }
     }
+    impl super::VersionedZkLoginAuthenticator {
+        pub const fn const_default() -> Self {
+            Self { authenticator: None }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::VersionedZkLoginAuthenticator = super::VersionedZkLoginAuthenticator::const_default();
+            &DEFAULT
+        }
+        ///Returns the value of `v2`, or the default value if `v2` is unset.
+        pub fn v2(&self) -> &super::ZkLoginWithEnclave {
+            if let Some(
+                super::versioned_zk_login_authenticator::Authenticator::V2(field),
+            ) = &self.authenticator
+            {
+                field as _
+            } else {
+                super::ZkLoginWithEnclave::default_instance() as _
+            }
+        }
+        ///If `v2` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn v2_opt(&self) -> Option<&super::ZkLoginWithEnclave> {
+            if let Some(
+                super::versioned_zk_login_authenticator::Authenticator::V2(field),
+            ) = &self.authenticator
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///If `v2` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn v2_opt_mut(&mut self) -> Option<&mut super::ZkLoginWithEnclave> {
+            if let Some(
+                super::versioned_zk_login_authenticator::Authenticator::V2(field),
+            ) = &mut self.authenticator
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///Returns a mutable reference to `v2`.
+        ///If the field is unset, it is first initialized with the default value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn v2_mut(&mut self) -> &mut super::ZkLoginWithEnclave {
+            if self.v2_opt_mut().is_none() {
+                self.authenticator = Some(
+                    super::versioned_zk_login_authenticator::Authenticator::V2(
+                        super::ZkLoginWithEnclave::default(),
+                    ),
+                );
+            }
+            self.v2_opt_mut().unwrap()
+        }
+        ///Sets `v2` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn set_v2<T: Into<super::ZkLoginWithEnclave>>(&mut self, field: T) {
+            self.authenticator = Some(
+                super::versioned_zk_login_authenticator::Authenticator::V2(
+                    field.into().into(),
+                ),
+            );
+        }
+        ///Sets `v2` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn with_v2<T: Into<super::ZkLoginWithEnclave>>(mut self, field: T) -> Self {
+            self.set_v2(field.into());
+            self
+        }
+    }
+    impl super::VersionedZkLoginPublicIdentifier {
+        pub const fn const_default() -> Self {
+            Self { identifier: None }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::VersionedZkLoginPublicIdentifier = super::VersionedZkLoginPublicIdentifier::const_default();
+            &DEFAULT
+        }
+        ///Returns the value of `v2`, or the default value if `v2` is unset.
+        pub fn v2(&self) -> &super::ZkLoginPublicIdentifierV2 {
+            if let Some(
+                super::versioned_zk_login_public_identifier::Identifier::V2(field),
+            ) = &self.identifier
+            {
+                field as _
+            } else {
+                super::ZkLoginPublicIdentifierV2::default_instance() as _
+            }
+        }
+        ///If `v2` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn v2_opt(&self) -> Option<&super::ZkLoginPublicIdentifierV2> {
+            if let Some(
+                super::versioned_zk_login_public_identifier::Identifier::V2(field),
+            ) = &self.identifier
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///If `v2` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn v2_opt_mut(&mut self) -> Option<&mut super::ZkLoginPublicIdentifierV2> {
+            if let Some(
+                super::versioned_zk_login_public_identifier::Identifier::V2(field),
+            ) = &mut self.identifier
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///Returns a mutable reference to `v2`.
+        ///If the field is unset, it is first initialized with the default value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn v2_mut(&mut self) -> &mut super::ZkLoginPublicIdentifierV2 {
+            if self.v2_opt_mut().is_none() {
+                self.identifier = Some(
+                    super::versioned_zk_login_public_identifier::Identifier::V2(
+                        super::ZkLoginPublicIdentifierV2::default(),
+                    ),
+                );
+            }
+            self.v2_opt_mut().unwrap()
+        }
+        ///Sets `v2` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn set_v2<T: Into<super::ZkLoginPublicIdentifierV2>>(&mut self, field: T) {
+            self.identifier = Some(
+                super::versioned_zk_login_public_identifier::Identifier::V2(
+                    field.into().into(),
+                ),
+            );
+        }
+        ///Sets `v2` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn with_v2<T: Into<super::ZkLoginPublicIdentifierV2>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_v2(field.into());
+            self
+        }
+    }
     impl super::Watermark {
         pub const fn const_default() -> Self {
             Self {
@@ -23444,6 +23745,136 @@ mod _accessor_impls {
             self
         }
     }
+    impl super::ZkLoginEnclaveIndexedP384 {
+        pub const fn const_default() -> Self {
+            Self {
+                key_index: None,
+                signature: None,
+            }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::ZkLoginEnclaveIndexedP384 = super::ZkLoginEnclaveIndexedP384::const_default();
+            &DEFAULT
+        }
+        ///If `key_index` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn key_index_opt_mut(&mut self) -> Option<&mut u32> {
+            self.key_index.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `key_index`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn key_index_mut(&mut self) -> &mut u32 {
+            self.key_index.get_or_insert_default()
+        }
+        ///If `key_index` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn key_index_opt(&self) -> Option<u32> {
+            self.key_index.as_ref().map(|field| *field)
+        }
+        ///Sets `key_index` with the provided value.
+        pub fn set_key_index(&mut self, field: u32) {
+            self.key_index = Some(field);
+        }
+        ///Sets `key_index` with the provided value.
+        pub fn with_key_index(mut self, field: u32) -> Self {
+            self.set_key_index(field);
+            self
+        }
+        ///If `signature` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn signature_opt(&self) -> Option<&[u8]> {
+            self.signature.as_ref().map(|field| field as _)
+        }
+        ///Sets `signature` with the provided value.
+        pub fn set_signature<T: Into<::prost::bytes::Bytes>>(&mut self, field: T) {
+            self.signature = Some(field.into().into());
+        }
+        ///Sets `signature` with the provided value.
+        pub fn with_signature<T: Into<::prost::bytes::Bytes>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_signature(field.into());
+            self
+        }
+    }
+    impl super::ZkLoginEnclaveSignature {
+        pub const fn const_default() -> Self {
+            Self { signature: None }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::ZkLoginEnclaveSignature = super::ZkLoginEnclaveSignature::const_default();
+            &DEFAULT
+        }
+        ///Returns the value of `indexed_p384`, or the default value if `indexed_p384` is unset.
+        pub fn indexed_p384(&self) -> &super::ZkLoginEnclaveIndexedP384 {
+            if let Some(
+                super::zk_login_enclave_signature::Signature::IndexedP384(field),
+            ) = &self.signature
+            {
+                field as _
+            } else {
+                super::ZkLoginEnclaveIndexedP384::default_instance() as _
+            }
+        }
+        ///If `indexed_p384` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn indexed_p384_opt(&self) -> Option<&super::ZkLoginEnclaveIndexedP384> {
+            if let Some(
+                super::zk_login_enclave_signature::Signature::IndexedP384(field),
+            ) = &self.signature
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///If `indexed_p384` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn indexed_p384_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::ZkLoginEnclaveIndexedP384> {
+            if let Some(
+                super::zk_login_enclave_signature::Signature::IndexedP384(field),
+            ) = &mut self.signature
+            {
+                Some(field as _)
+            } else {
+                None
+            }
+        }
+        ///Returns a mutable reference to `indexed_p384`.
+        ///If the field is unset, it is first initialized with the default value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn indexed_p384_mut(&mut self) -> &mut super::ZkLoginEnclaveIndexedP384 {
+            if self.indexed_p384_opt_mut().is_none() {
+                self.signature = Some(
+                    super::zk_login_enclave_signature::Signature::IndexedP384(
+                        super::ZkLoginEnclaveIndexedP384::default(),
+                    ),
+                );
+            }
+            self.indexed_p384_opt_mut().unwrap()
+        }
+        ///Sets `indexed_p384` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn set_indexed_p384<T: Into<super::ZkLoginEnclaveIndexedP384>>(
+            &mut self,
+            field: T,
+        ) {
+            self.signature = Some(
+                super::zk_login_enclave_signature::Signature::IndexedP384(
+                    field.into().into(),
+                ),
+            );
+        }
+        ///Sets `indexed_p384` with the provided value.
+        ///If any other oneof field in the same oneof is set, it will be cleared.
+        pub fn with_indexed_p384<T: Into<super::ZkLoginEnclaveIndexedP384>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_indexed_p384(field.into());
+            self
+        }
+    }
     impl super::ZkLoginInputs {
         pub const fn const_default() -> Self {
             Self {
@@ -23569,6 +24000,103 @@ mod _accessor_impls {
         ///Sets `address_seed` with the provided value.
         pub fn with_address_seed<T: Into<String>>(mut self, field: T) -> Self {
             self.set_address_seed(field.into());
+            self
+        }
+    }
+    impl super::ZkLoginInputsV2 {
+        pub const fn const_default() -> Self {
+            Self {
+                compressed_proof: None,
+                ext_iss_ascii: None,
+                header_json: None,
+                address_seed_sha256: None,
+            }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::ZkLoginInputsV2 = super::ZkLoginInputsV2::const_default();
+            &DEFAULT
+        }
+        ///If `compressed_proof` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn compressed_proof_opt(&self) -> Option<&[u8]> {
+            self.compressed_proof.as_ref().map(|field| field as _)
+        }
+        ///Sets `compressed_proof` with the provided value.
+        pub fn set_compressed_proof<T: Into<::prost::bytes::Bytes>>(
+            &mut self,
+            field: T,
+        ) {
+            self.compressed_proof = Some(field.into().into());
+        }
+        ///Sets `compressed_proof` with the provided value.
+        pub fn with_compressed_proof<T: Into<::prost::bytes::Bytes>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_compressed_proof(field.into());
+            self
+        }
+        ///If `ext_iss_ascii` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn ext_iss_ascii_opt_mut(&mut self) -> Option<&mut String> {
+            self.ext_iss_ascii.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `ext_iss_ascii`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn ext_iss_ascii_mut(&mut self) -> &mut String {
+            self.ext_iss_ascii.get_or_insert_default()
+        }
+        ///If `ext_iss_ascii` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn ext_iss_ascii_opt(&self) -> Option<&str> {
+            self.ext_iss_ascii.as_ref().map(|field| field as _)
+        }
+        ///Sets `ext_iss_ascii` with the provided value.
+        pub fn set_ext_iss_ascii<T: Into<String>>(&mut self, field: T) {
+            self.ext_iss_ascii = Some(field.into().into());
+        }
+        ///Sets `ext_iss_ascii` with the provided value.
+        pub fn with_ext_iss_ascii<T: Into<String>>(mut self, field: T) -> Self {
+            self.set_ext_iss_ascii(field.into());
+            self
+        }
+        ///If `header_json` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn header_json_opt_mut(&mut self) -> Option<&mut String> {
+            self.header_json.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `header_json`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn header_json_mut(&mut self) -> &mut String {
+            self.header_json.get_or_insert_default()
+        }
+        ///If `header_json` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn header_json_opt(&self) -> Option<&str> {
+            self.header_json.as_ref().map(|field| field as _)
+        }
+        ///Sets `header_json` with the provided value.
+        pub fn set_header_json<T: Into<String>>(&mut self, field: T) {
+            self.header_json = Some(field.into().into());
+        }
+        ///Sets `header_json` with the provided value.
+        pub fn with_header_json<T: Into<String>>(mut self, field: T) -> Self {
+            self.set_header_json(field.into());
+            self
+        }
+        ///If `address_seed_sha256` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn address_seed_sha256_opt(&self) -> Option<&[u8]> {
+            self.address_seed_sha256.as_ref().map(|field| field as _)
+        }
+        ///Sets `address_seed_sha256` with the provided value.
+        pub fn set_address_seed_sha256<T: Into<::prost::bytes::Bytes>>(
+            &mut self,
+            field: T,
+        ) {
+            self.address_seed_sha256 = Some(field.into().into());
+        }
+        ///Sets `address_seed_sha256` with the provided value.
+        pub fn with_address_seed_sha256<T: Into<::prost::bytes::Bytes>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_address_seed_sha256(field.into());
             self
         }
     }
@@ -23723,6 +24251,339 @@ mod _accessor_impls {
         ///Sets `address_seed` with the provided value.
         pub fn with_address_seed<T: Into<String>>(mut self, field: T) -> Self {
             self.set_address_seed(field.into());
+            self
+        }
+    }
+    impl super::ZkLoginPublicIdentifierV2 {
+        pub const fn const_default() -> Self {
+            Self {
+                iss: None,
+                address_seed_sha256: None,
+                second_signature_kind: None,
+            }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::ZkLoginPublicIdentifierV2 = super::ZkLoginPublicIdentifierV2::const_default();
+            &DEFAULT
+        }
+        ///If `iss` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn iss_opt_mut(&mut self) -> Option<&mut String> {
+            self.iss.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `iss`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn iss_mut(&mut self) -> &mut String {
+            self.iss.get_or_insert_default()
+        }
+        ///If `iss` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn iss_opt(&self) -> Option<&str> {
+            self.iss.as_ref().map(|field| field as _)
+        }
+        ///Sets `iss` with the provided value.
+        pub fn set_iss<T: Into<String>>(&mut self, field: T) {
+            self.iss = Some(field.into().into());
+        }
+        ///Sets `iss` with the provided value.
+        pub fn with_iss<T: Into<String>>(mut self, field: T) -> Self {
+            self.set_iss(field.into());
+            self
+        }
+        ///If `address_seed_sha256` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn address_seed_sha256_opt(&self) -> Option<&[u8]> {
+            self.address_seed_sha256.as_ref().map(|field| field as _)
+        }
+        ///Sets `address_seed_sha256` with the provided value.
+        pub fn set_address_seed_sha256<T: Into<::prost::bytes::Bytes>>(
+            &mut self,
+            field: T,
+        ) {
+            self.address_seed_sha256 = Some(field.into().into());
+        }
+        ///Sets `address_seed_sha256` with the provided value.
+        pub fn with_address_seed_sha256<T: Into<::prost::bytes::Bytes>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_address_seed_sha256(field.into());
+            self
+        }
+        ///Sets `second_signature_kind` with the provided value.
+        pub fn with_second_signature_kind<
+            T: Into<super::zk_login_second_signature::Kind>,
+        >(mut self, field: T) -> Self {
+            self.set_second_signature_kind(field.into());
+            self
+        }
+    }
+    impl super::ZkLoginSecondSignature {
+        pub const fn const_default() -> Self {
+            Self {
+                kind: None,
+                enclave_signature: None,
+            }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::ZkLoginSecondSignature = super::ZkLoginSecondSignature::const_default();
+            &DEFAULT
+        }
+        ///Sets `kind` with the provided value.
+        pub fn with_kind<T: Into<super::zk_login_second_signature::Kind>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_kind(field.into());
+            self
+        }
+        ///Returns the value of `enclave_signature`, or the default value if `enclave_signature` is unset.
+        pub fn enclave_signature(&self) -> &super::ZkLoginEnclaveSignature {
+            self.enclave_signature
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| {
+                    super::ZkLoginEnclaveSignature::default_instance() as _
+                })
+        }
+        ///If `enclave_signature` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn enclave_signature_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::ZkLoginEnclaveSignature> {
+            self.enclave_signature.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `enclave_signature`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn enclave_signature_mut(&mut self) -> &mut super::ZkLoginEnclaveSignature {
+            self.enclave_signature.get_or_insert_default()
+        }
+        ///If `enclave_signature` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn enclave_signature_opt(&self) -> Option<&super::ZkLoginEnclaveSignature> {
+            self.enclave_signature.as_ref().map(|field| field as _)
+        }
+        ///Sets `enclave_signature` with the provided value.
+        pub fn set_enclave_signature<T: Into<super::ZkLoginEnclaveSignature>>(
+            &mut self,
+            field: T,
+        ) {
+            self.enclave_signature = Some(field.into().into());
+        }
+        ///Sets `enclave_signature` with the provided value.
+        pub fn with_enclave_signature<T: Into<super::ZkLoginEnclaveSignature>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_enclave_signature(field.into());
+            self
+        }
+    }
+    impl super::ZkLoginWithEnclave {
+        pub const fn const_default() -> Self {
+            Self {
+                inputs: None,
+                max_epoch: None,
+                user_signature: None,
+                second_signature: None,
+                public_identifier: None,
+                jwk_id: None,
+            }
+        }
+        #[doc(hidden)]
+        pub fn default_instance() -> &'static Self {
+            static DEFAULT: super::ZkLoginWithEnclave = super::ZkLoginWithEnclave::const_default();
+            &DEFAULT
+        }
+        ///Returns the value of `inputs`, or the default value if `inputs` is unset.
+        pub fn inputs(&self) -> &super::ZkLoginInputsV2 {
+            self.inputs
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| super::ZkLoginInputsV2::default_instance() as _)
+        }
+        ///If `inputs` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn inputs_opt_mut(&mut self) -> Option<&mut super::ZkLoginInputsV2> {
+            self.inputs.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `inputs`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn inputs_mut(&mut self) -> &mut super::ZkLoginInputsV2 {
+            self.inputs.get_or_insert_default()
+        }
+        ///If `inputs` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn inputs_opt(&self) -> Option<&super::ZkLoginInputsV2> {
+            self.inputs.as_ref().map(|field| field as _)
+        }
+        ///Sets `inputs` with the provided value.
+        pub fn set_inputs<T: Into<super::ZkLoginInputsV2>>(&mut self, field: T) {
+            self.inputs = Some(field.into().into());
+        }
+        ///Sets `inputs` with the provided value.
+        pub fn with_inputs<T: Into<super::ZkLoginInputsV2>>(mut self, field: T) -> Self {
+            self.set_inputs(field.into());
+            self
+        }
+        ///If `max_epoch` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn max_epoch_opt_mut(&mut self) -> Option<&mut u64> {
+            self.max_epoch.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `max_epoch`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn max_epoch_mut(&mut self) -> &mut u64 {
+            self.max_epoch.get_or_insert_default()
+        }
+        ///If `max_epoch` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn max_epoch_opt(&self) -> Option<u64> {
+            self.max_epoch.as_ref().map(|field| *field)
+        }
+        ///Sets `max_epoch` with the provided value.
+        pub fn set_max_epoch(&mut self, field: u64) {
+            self.max_epoch = Some(field);
+        }
+        ///Sets `max_epoch` with the provided value.
+        pub fn with_max_epoch(mut self, field: u64) -> Self {
+            self.set_max_epoch(field);
+            self
+        }
+        ///Returns the value of `user_signature`, or the default value if `user_signature` is unset.
+        pub fn user_signature(&self) -> &super::SimpleSignature {
+            self.user_signature
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| super::SimpleSignature::default_instance() as _)
+        }
+        ///If `user_signature` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn user_signature_opt_mut(&mut self) -> Option<&mut super::SimpleSignature> {
+            self.user_signature.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `user_signature`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn user_signature_mut(&mut self) -> &mut super::SimpleSignature {
+            self.user_signature.get_or_insert_default()
+        }
+        ///If `user_signature` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn user_signature_opt(&self) -> Option<&super::SimpleSignature> {
+            self.user_signature.as_ref().map(|field| field as _)
+        }
+        ///Sets `user_signature` with the provided value.
+        pub fn set_user_signature<T: Into<super::SimpleSignature>>(&mut self, field: T) {
+            self.user_signature = Some(field.into().into());
+        }
+        ///Sets `user_signature` with the provided value.
+        pub fn with_user_signature<T: Into<super::SimpleSignature>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_user_signature(field.into());
+            self
+        }
+        ///Returns the value of `second_signature`, or the default value if `second_signature` is unset.
+        pub fn second_signature(&self) -> &super::ZkLoginSecondSignature {
+            self.second_signature
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| {
+                    super::ZkLoginSecondSignature::default_instance() as _
+                })
+        }
+        ///If `second_signature` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn second_signature_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::ZkLoginSecondSignature> {
+            self.second_signature.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `second_signature`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn second_signature_mut(&mut self) -> &mut super::ZkLoginSecondSignature {
+            self.second_signature.get_or_insert_default()
+        }
+        ///If `second_signature` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn second_signature_opt(&self) -> Option<&super::ZkLoginSecondSignature> {
+            self.second_signature.as_ref().map(|field| field as _)
+        }
+        ///Sets `second_signature` with the provided value.
+        pub fn set_second_signature<T: Into<super::ZkLoginSecondSignature>>(
+            &mut self,
+            field: T,
+        ) {
+            self.second_signature = Some(field.into().into());
+        }
+        ///Sets `second_signature` with the provided value.
+        pub fn with_second_signature<T: Into<super::ZkLoginSecondSignature>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_second_signature(field.into());
+            self
+        }
+        ///Returns the value of `public_identifier`, or the default value if `public_identifier` is unset.
+        pub fn public_identifier(&self) -> &super::ZkLoginPublicIdentifierV2 {
+            self.public_identifier
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| {
+                    super::ZkLoginPublicIdentifierV2::default_instance() as _
+                })
+        }
+        ///If `public_identifier` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn public_identifier_opt_mut(
+            &mut self,
+        ) -> Option<&mut super::ZkLoginPublicIdentifierV2> {
+            self.public_identifier.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `public_identifier`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn public_identifier_mut(
+            &mut self,
+        ) -> &mut super::ZkLoginPublicIdentifierV2 {
+            self.public_identifier.get_or_insert_default()
+        }
+        ///If `public_identifier` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn public_identifier_opt(
+            &self,
+        ) -> Option<&super::ZkLoginPublicIdentifierV2> {
+            self.public_identifier.as_ref().map(|field| field as _)
+        }
+        ///Sets `public_identifier` with the provided value.
+        pub fn set_public_identifier<T: Into<super::ZkLoginPublicIdentifierV2>>(
+            &mut self,
+            field: T,
+        ) {
+            self.public_identifier = Some(field.into().into());
+        }
+        ///Sets `public_identifier` with the provided value.
+        pub fn with_public_identifier<T: Into<super::ZkLoginPublicIdentifierV2>>(
+            mut self,
+            field: T,
+        ) -> Self {
+            self.set_public_identifier(field.into());
+            self
+        }
+        ///Returns the value of `jwk_id`, or the default value if `jwk_id` is unset.
+        pub fn jwk_id(&self) -> &super::JwkId {
+            self.jwk_id
+                .as_ref()
+                .map(|field| field as _)
+                .unwrap_or_else(|| super::JwkId::default_instance() as _)
+        }
+        ///If `jwk_id` is set, returns [`Some`] with a mutable reference to the value; otherwise returns [`None`].
+        pub fn jwk_id_opt_mut(&mut self) -> Option<&mut super::JwkId> {
+            self.jwk_id.as_mut().map(|field| field as _)
+        }
+        ///Returns a mutable reference to `jwk_id`.
+        ///If the field is unset, it is first initialized with the default value.
+        pub fn jwk_id_mut(&mut self) -> &mut super::JwkId {
+            self.jwk_id.get_or_insert_default()
+        }
+        ///If `jwk_id` is set, returns [`Some`] with the value; otherwise returns [`None`].
+        pub fn jwk_id_opt(&self) -> Option<&super::JwkId> {
+            self.jwk_id.as_ref().map(|field| field as _)
+        }
+        ///Sets `jwk_id` with the provided value.
+        pub fn set_jwk_id<T: Into<super::JwkId>>(&mut self, field: T) {
+            self.jwk_id = Some(field.into().into());
+        }
+        ///Sets `jwk_id` with the provided value.
+        pub fn with_jwk_id<T: Into<super::JwkId>>(mut self, field: T) -> Self {
+            self.set_jwk_id(field.into());
             self
         }
     }
