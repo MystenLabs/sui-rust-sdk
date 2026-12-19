@@ -307,8 +307,8 @@ enum ErrorReason {
   //     }
   //
   // Metadata:
-  // - `cause`: the temporary state that stops the server. The server that
-  //   sends each cause is in parentheses:
+  // - `cause`: the temporary state that stops the server. More causes may
+  //   be added. The server that sends each cause is in parentheses:
   //   - "starting" (fullnode, kv-rpc): the server has not yet established the
   //     checkpoint it serves requests at. The fullnode sends it only for
   //     requests carrying `x-sui-min-checkpoint`; kv-rpc for every request
@@ -323,8 +323,6 @@ enum ErrorReason {
   //     restart.
   //   - "pruning_race" (fullnode): an indexed object version could not be
   //     loaded during a checkpoint-pinned read.
-  //
-  //   More causes may be added.
   NOT_READY = 9;
 
   // The request needs an older version of an object that this server no

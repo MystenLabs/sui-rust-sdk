@@ -24684,6 +24684,9 @@ impl serde::Serialize for MultisigMemberPublicKey {
         if self.zklogin.is_some() {
             len += 1;
         }
+        if self.versioned_zklogin.is_some() {
+            len += 1;
+        }
         let mut struct_ser = serializer
             .serialize_struct("sui.rpc.v2.MultisigMemberPublicKey", len)?;
         if let Some(v) = self.scheme.as_ref() {
@@ -24705,6 +24708,9 @@ impl serde::Serialize for MultisigMemberPublicKey {
         if let Some(v) = self.zklogin.as_ref() {
             struct_ser.serialize_field("zklogin", v)?;
         }
+        if let Some(v) = self.versioned_zklogin.as_ref() {
+            struct_ser.serialize_field("versionedZklogin", v)?;
+        }
         struct_ser.end()
     }
 }
@@ -24714,12 +24720,20 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberPublicKey {
     where
         D: serde::Deserializer<'de>,
     {
-        const FIELDS: &[&str] = &["scheme", "public_key", "publicKey", "zklogin"];
+        const FIELDS: &[&str] = &[
+            "scheme",
+            "public_key",
+            "publicKey",
+            "zklogin",
+            "versioned_zklogin",
+            "versionedZklogin",
+        ];
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Scheme,
             PublicKey,
             Zklogin,
+            VersionedZklogin,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -24750,6 +24764,9 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberPublicKey {
                             "scheme" => Ok(GeneratedField::Scheme),
                             "publicKey" | "public_key" => Ok(GeneratedField::PublicKey),
                             "zklogin" => Ok(GeneratedField::Zklogin),
+                            "versionedZklogin" | "versioned_zklogin" => {
+                                Ok(GeneratedField::VersionedZklogin)
+                            }
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -24778,6 +24795,7 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberPublicKey {
                 let mut scheme__ = None;
                 let mut public_key__ = None;
                 let mut zklogin__ = None;
+                let mut versioned_zklogin__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Scheme => {
@@ -24804,6 +24822,14 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberPublicKey {
                             }
                             zklogin__ = map_.next_value()?;
                         }
+                        GeneratedField::VersionedZklogin => {
+                            if versioned_zklogin__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("versionedZklogin"),
+                                );
+                            }
+                            versioned_zklogin__ = map_.next_value()?;
+                        }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                         }
@@ -24813,6 +24839,7 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberPublicKey {
                     scheme: scheme__,
                     public_key: public_key__,
                     zklogin: zklogin__,
+                    versioned_zklogin: versioned_zklogin__,
                 })
             }
         }
@@ -24844,6 +24871,9 @@ impl serde::Serialize for MultisigMemberSignature {
         if self.passkey.is_some() {
             len += 1;
         }
+        if self.versioned_zklogin.is_some() {
+            len += 1;
+        }
         let mut struct_ser = serializer
             .serialize_struct("sui.rpc.v2.MultisigMemberSignature", len)?;
         if let Some(v) = self.scheme.as_ref() {
@@ -24868,6 +24898,9 @@ impl serde::Serialize for MultisigMemberSignature {
         if let Some(v) = self.passkey.as_ref() {
             struct_ser.serialize_field("passkey", v)?;
         }
+        if let Some(v) = self.versioned_zklogin.as_ref() {
+            struct_ser.serialize_field("versionedZklogin", v)?;
+        }
         struct_ser.end()
     }
 }
@@ -24877,13 +24910,21 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberSignature {
     where
         D: serde::Deserializer<'de>,
     {
-        const FIELDS: &[&str] = &["scheme", "signature", "zklogin", "passkey"];
+        const FIELDS: &[&str] = &[
+            "scheme",
+            "signature",
+            "zklogin",
+            "passkey",
+            "versioned_zklogin",
+            "versionedZklogin",
+        ];
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Scheme,
             Signature,
             Zklogin,
             Passkey,
+            VersionedZklogin,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -24915,6 +24956,9 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberSignature {
                             "signature" => Ok(GeneratedField::Signature),
                             "zklogin" => Ok(GeneratedField::Zklogin),
                             "passkey" => Ok(GeneratedField::Passkey),
+                            "versionedZklogin" | "versioned_zklogin" => {
+                                Ok(GeneratedField::VersionedZklogin)
+                            }
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -24944,6 +24988,7 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberSignature {
                 let mut signature__ = None;
                 let mut zklogin__ = None;
                 let mut passkey__ = None;
+                let mut versioned_zklogin__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Scheme => {
@@ -24976,6 +25021,14 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberSignature {
                             }
                             passkey__ = map_.next_value()?;
                         }
+                        GeneratedField::VersionedZklogin => {
+                            if versioned_zklogin__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("versionedZklogin"),
+                                );
+                            }
+                            versioned_zklogin__ = map_.next_value()?;
+                        }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                         }
@@ -24986,6 +25039,7 @@ impl<'de> serde::Deserialize<'de> for MultisigMemberSignature {
                     signature: signature__,
                     zklogin: zklogin__,
                     passkey: passkey__,
+                    versioned_zklogin: versioned_zklogin__,
                 })
             }
         }
@@ -29933,6 +29987,7 @@ impl serde::Serialize for SignatureScheme {
             Self::Zklogin => "ZKLOGIN",
             Self::Passkey => "PASSKEY",
             Self::Mldsa65 => "MLDSA65",
+            Self::VersionedZklogin => "VERSIONED_ZKLOGIN",
             Self::Secp384r1 => "SECP384R1",
         };
         serializer.serialize_str(variant)
@@ -29953,6 +30008,7 @@ impl<'de> serde::Deserialize<'de> for SignatureScheme {
             "ZKLOGIN",
             "PASSKEY",
             "MLDSA65",
+            "VERSIONED_ZKLOGIN",
             "SECP384R1",
         ];
         struct GeneratedVisitor;
@@ -30005,6 +30061,7 @@ impl<'de> serde::Deserialize<'de> for SignatureScheme {
                     "ZKLOGIN" => Ok(SignatureScheme::Zklogin),
                     "PASSKEY" => Ok(SignatureScheme::Passkey),
                     "MLDSA65" => Ok(SignatureScheme::Mldsa65),
+                    "VERSIONED_ZKLOGIN" => Ok(SignatureScheme::VersionedZklogin),
                     "SECP384R1" => Ok(SignatureScheme::Secp384r1),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
@@ -36984,6 +37041,9 @@ impl serde::Serialize for UserSignature {
                 user_signature::Signature::Passkey(v) => {
                     struct_ser.serialize_field("passkey", v)?;
                 }
+                user_signature::Signature::VersionedZklogin(v) => {
+                    struct_ser.serialize_field("versionedZklogin", v)?;
+                }
             }
         }
         struct_ser.end()
@@ -37002,6 +37062,8 @@ impl<'de> serde::Deserialize<'de> for UserSignature {
             "multisig",
             "zklogin",
             "passkey",
+            "versioned_zklogin",
+            "versionedZklogin",
         ];
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
@@ -37011,6 +37073,7 @@ impl<'de> serde::Deserialize<'de> for UserSignature {
             Multisig,
             Zklogin,
             Passkey,
+            VersionedZklogin,
             __SkipField__,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -37044,6 +37107,9 @@ impl<'de> serde::Deserialize<'de> for UserSignature {
                             "multisig" => Ok(GeneratedField::Multisig),
                             "zklogin" => Ok(GeneratedField::Zklogin),
                             "passkey" => Ok(GeneratedField::Passkey),
+                            "versionedZklogin" | "versioned_zklogin" => {
+                                Ok(GeneratedField::VersionedZklogin)
+                            }
                             _ => Ok(GeneratedField::__SkipField__),
                         }
                     }
@@ -37119,6 +37185,16 @@ impl<'de> serde::Deserialize<'de> for UserSignature {
                             signature__ = map_
                                 .next_value::<::std::option::Option<_>>()?
                                 .map(user_signature::Signature::Passkey);
+                        }
+                        GeneratedField::VersionedZklogin => {
+                            if signature__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("versionedZklogin"),
+                                );
+                            }
+                            signature__ = map_
+                                .next_value::<::std::option::Option<_>>()?
+                                .map(user_signature::Signature::VersionedZklogin);
                         }
                         GeneratedField::__SkipField__ => {
                             let _ = map_.next_value::<serde::de::IgnoredAny>()?;
@@ -39676,6 +39752,236 @@ impl<'de> serde::Deserialize<'de> for VersionAssignment {
             .deserialize_struct("sui.rpc.v2.VersionAssignment", FIELDS, GeneratedVisitor)
     }
 }
+impl serde::Serialize for VersionedZkLoginAuthenticator {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.authenticator.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.VersionedZkLoginAuthenticator", len)?;
+        if let Some(v) = self.authenticator.as_ref() {
+            match v {
+                versioned_zk_login_authenticator::Authenticator::V2(v) => {
+                    struct_ser.serialize_field("v2", v)?;
+                }
+            }
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for VersionedZkLoginAuthenticator {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &["v2"];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            V2,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "v2" => Ok(GeneratedField::V2),
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = VersionedZkLoginAuthenticator;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.VersionedZkLoginAuthenticator")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<VersionedZkLoginAuthenticator, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut authenticator__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::V2 => {
+                            if authenticator__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("v2"));
+                            }
+                            authenticator__ = map_
+                                .next_value::<::std::option::Option<_>>()?
+                                .map(versioned_zk_login_authenticator::Authenticator::V2);
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(VersionedZkLoginAuthenticator {
+                    authenticator: authenticator__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.VersionedZkLoginAuthenticator",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
+impl serde::Serialize for VersionedZkLoginPublicIdentifier {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.identifier.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.VersionedZkLoginPublicIdentifier", len)?;
+        if let Some(v) = self.identifier.as_ref() {
+            match v {
+                versioned_zk_login_public_identifier::Identifier::V2(v) => {
+                    struct_ser.serialize_field("v2", v)?;
+                }
+            }
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for VersionedZkLoginPublicIdentifier {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &["v2"];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            V2,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "v2" => Ok(GeneratedField::V2),
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = VersionedZkLoginPublicIdentifier;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.VersionedZkLoginPublicIdentifier")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<VersionedZkLoginPublicIdentifier, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut identifier__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::V2 => {
+                            if identifier__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("v2"));
+                            }
+                            identifier__ = map_
+                                .next_value::<::std::option::Option<_>>()?
+                                .map(versioned_zk_login_public_identifier::Identifier::V2);
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(VersionedZkLoginPublicIdentifier {
+                    identifier: identifier__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.VersionedZkLoginPublicIdentifier",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
 impl serde::Serialize for Watermark {
     #[allow(deprecated)]
     fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
@@ -40150,6 +40456,264 @@ impl<'de> serde::Deserialize<'de> for ZkLoginClaim {
             .deserialize_struct("sui.rpc.v2.ZkLoginClaim", FIELDS, GeneratedVisitor)
     }
 }
+impl serde::Serialize for ZkLoginEnclaveIndexedP384 {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.key_index.is_some() {
+            len += 1;
+        }
+        if self.signature.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.ZkLoginEnclaveIndexedP384", len)?;
+        if let Some(v) = self.key_index.as_ref() {
+            struct_ser.serialize_field("keyIndex", v)?;
+        }
+        if let Some(v) = self.signature.as_ref() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser
+                .serialize_field(
+                    "signature",
+                    crate::_serde::base64::encode(&v).as_str(),
+                )?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for ZkLoginEnclaveIndexedP384 {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &["key_index", "keyIndex", "signature"];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            KeyIndex,
+            Signature,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "keyIndex" | "key_index" => Ok(GeneratedField::KeyIndex),
+                            "signature" => Ok(GeneratedField::Signature),
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = ZkLoginEnclaveIndexedP384;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.ZkLoginEnclaveIndexedP384")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<ZkLoginEnclaveIndexedP384, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut key_index__ = None;
+                let mut signature__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::KeyIndex => {
+                            if key_index__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("keyIndex"));
+                            }
+                            key_index__ = map_
+                                .next_value::<
+                                    ::std::option::Option<crate::_serde::NumberDeserialize<_>>,
+                                >()?
+                                .map(|x| x.0);
+                        }
+                        GeneratedField::Signature => {
+                            if signature__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("signature"));
+                            }
+                            signature__ = map_
+                                .next_value::<
+                                    ::std::option::Option<crate::_serde::BytesDeserialize<_>>,
+                                >()?
+                                .map(|x| x.0);
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(ZkLoginEnclaveIndexedP384 {
+                    key_index: key_index__,
+                    signature: signature__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.ZkLoginEnclaveIndexedP384",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
+impl serde::Serialize for ZkLoginEnclaveSignature {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.signature.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.ZkLoginEnclaveSignature", len)?;
+        if let Some(v) = self.signature.as_ref() {
+            match v {
+                zk_login_enclave_signature::Signature::IndexedP384(v) => {
+                    struct_ser.serialize_field("indexedP384", v)?;
+                }
+            }
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for ZkLoginEnclaveSignature {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &["indexed_p384", "indexedP384"];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            IndexedP384,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "indexedP384" | "indexed_p384" => {
+                                Ok(GeneratedField::IndexedP384)
+                            }
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = ZkLoginEnclaveSignature;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.ZkLoginEnclaveSignature")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<ZkLoginEnclaveSignature, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut signature__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::IndexedP384 => {
+                            if signature__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("indexedP384"),
+                                );
+                            }
+                            signature__ = map_
+                                .next_value::<::std::option::Option<_>>()?
+                                .map(zk_login_enclave_signature::Signature::IndexedP384);
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(ZkLoginEnclaveSignature {
+                    signature: signature__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.ZkLoginEnclaveSignature",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
 impl serde::Serialize for ZkLoginInputs {
     #[allow(deprecated)]
     fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
@@ -40326,6 +40890,202 @@ impl<'de> serde::Deserialize<'de> for ZkLoginInputs {
         }
         deserializer
             .deserialize_struct("sui.rpc.v2.ZkLoginInputs", FIELDS, GeneratedVisitor)
+    }
+}
+impl serde::Serialize for ZkLoginInputsV2 {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.compressed_proof.is_some() {
+            len += 1;
+        }
+        if self.ext_iss_ascii.is_some() {
+            len += 1;
+        }
+        if self.header_json.is_some() {
+            len += 1;
+        }
+        if self.address_seed_sha256.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.ZkLoginInputsV2", len)?;
+        if let Some(v) = self.compressed_proof.as_ref() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser
+                .serialize_field(
+                    "compressedProof",
+                    crate::_serde::base64::encode(&v).as_str(),
+                )?;
+        }
+        if let Some(v) = self.ext_iss_ascii.as_ref() {
+            struct_ser.serialize_field("extIssAscii", v)?;
+        }
+        if let Some(v) = self.header_json.as_ref() {
+            struct_ser.serialize_field("headerJson", v)?;
+        }
+        if let Some(v) = self.address_seed_sha256.as_ref() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser
+                .serialize_field(
+                    "addressSeedSha256",
+                    crate::_serde::base64::encode(&v).as_str(),
+                )?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for ZkLoginInputsV2 {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "compressed_proof",
+            "compressedProof",
+            "ext_iss_ascii",
+            "extIssAscii",
+            "header_json",
+            "headerJson",
+            "address_seed_sha256",
+            "addressSeedSha256",
+        ];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            CompressedProof,
+            ExtIssAscii,
+            HeaderJson,
+            AddressSeedSha256,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "compressedProof" | "compressed_proof" => {
+                                Ok(GeneratedField::CompressedProof)
+                            }
+                            "extIssAscii" | "ext_iss_ascii" => {
+                                Ok(GeneratedField::ExtIssAscii)
+                            }
+                            "headerJson" | "header_json" => {
+                                Ok(GeneratedField::HeaderJson)
+                            }
+                            "addressSeedSha256" | "address_seed_sha256" => {
+                                Ok(GeneratedField::AddressSeedSha256)
+                            }
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = ZkLoginInputsV2;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.ZkLoginInputsV2")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<ZkLoginInputsV2, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut compressed_proof__ = None;
+                let mut ext_iss_ascii__ = None;
+                let mut header_json__ = None;
+                let mut address_seed_sha256__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::CompressedProof => {
+                            if compressed_proof__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("compressedProof"),
+                                );
+                            }
+                            compressed_proof__ = map_
+                                .next_value::<
+                                    ::std::option::Option<crate::_serde::BytesDeserialize<_>>,
+                                >()?
+                                .map(|x| x.0);
+                        }
+                        GeneratedField::ExtIssAscii => {
+                            if ext_iss_ascii__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("extIssAscii"),
+                                );
+                            }
+                            ext_iss_ascii__ = map_.next_value()?;
+                        }
+                        GeneratedField::HeaderJson => {
+                            if header_json__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("headerJson"));
+                            }
+                            header_json__ = map_.next_value()?;
+                        }
+                        GeneratedField::AddressSeedSha256 => {
+                            if address_seed_sha256__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("addressSeedSha256"),
+                                );
+                            }
+                            address_seed_sha256__ = map_
+                                .next_value::<
+                                    ::std::option::Option<crate::_serde::BytesDeserialize<_>>,
+                                >()?
+                                .map(|x| x.0);
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(ZkLoginInputsV2 {
+                    compressed_proof: compressed_proof__,
+                    ext_iss_ascii: ext_iss_ascii__,
+                    header_json: header_json__,
+                    address_seed_sha256: address_seed_sha256__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct("sui.rpc.v2.ZkLoginInputsV2", FIELDS, GeneratedVisitor)
     }
 }
 impl serde::Serialize for ZkLoginProof {
@@ -40589,6 +41349,608 @@ impl<'de> serde::Deserialize<'de> for ZkLoginPublicIdentifier {
         deserializer
             .deserialize_struct(
                 "sui.rpc.v2.ZkLoginPublicIdentifier",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
+impl serde::Serialize for ZkLoginPublicIdentifierV2 {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.iss.is_some() {
+            len += 1;
+        }
+        if self.address_seed_sha256.is_some() {
+            len += 1;
+        }
+        if self.second_signature_kind.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.ZkLoginPublicIdentifierV2", len)?;
+        if let Some(v) = self.iss.as_ref() {
+            struct_ser.serialize_field("iss", v)?;
+        }
+        if let Some(v) = self.address_seed_sha256.as_ref() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser
+                .serialize_field(
+                    "addressSeedSha256",
+                    crate::_serde::base64::encode(&v).as_str(),
+                )?;
+        }
+        if let Some(v) = self.second_signature_kind.as_ref() {
+            let v = zk_login_second_signature::Kind::try_from(*v)
+                .map_err(|_| serde::ser::Error::custom(
+                    format!("Invalid variant {}", * v),
+                ))?;
+            struct_ser.serialize_field("secondSignatureKind", &v)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for ZkLoginPublicIdentifierV2 {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "iss",
+            "address_seed_sha256",
+            "addressSeedSha256",
+            "second_signature_kind",
+            "secondSignatureKind",
+        ];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            Iss,
+            AddressSeedSha256,
+            SecondSignatureKind,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "iss" => Ok(GeneratedField::Iss),
+                            "addressSeedSha256" | "address_seed_sha256" => {
+                                Ok(GeneratedField::AddressSeedSha256)
+                            }
+                            "secondSignatureKind" | "second_signature_kind" => {
+                                Ok(GeneratedField::SecondSignatureKind)
+                            }
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = ZkLoginPublicIdentifierV2;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.ZkLoginPublicIdentifierV2")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<ZkLoginPublicIdentifierV2, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut iss__ = None;
+                let mut address_seed_sha256__ = None;
+                let mut second_signature_kind__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::Iss => {
+                            if iss__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("iss"));
+                            }
+                            iss__ = map_.next_value()?;
+                        }
+                        GeneratedField::AddressSeedSha256 => {
+                            if address_seed_sha256__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("addressSeedSha256"),
+                                );
+                            }
+                            address_seed_sha256__ = map_
+                                .next_value::<
+                                    ::std::option::Option<crate::_serde::BytesDeserialize<_>>,
+                                >()?
+                                .map(|x| x.0);
+                        }
+                        GeneratedField::SecondSignatureKind => {
+                            if second_signature_kind__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("secondSignatureKind"),
+                                );
+                            }
+                            second_signature_kind__ = map_
+                                .next_value::<
+                                    ::std::option::Option<zk_login_second_signature::Kind>,
+                                >()?
+                                .map(|x| x as i32);
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(ZkLoginPublicIdentifierV2 {
+                    iss: iss__,
+                    address_seed_sha256: address_seed_sha256__,
+                    second_signature_kind: second_signature_kind__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.ZkLoginPublicIdentifierV2",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
+impl serde::Serialize for ZkLoginSecondSignature {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.kind.is_some() {
+            len += 1;
+        }
+        if self.enclave_signature.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.ZkLoginSecondSignature", len)?;
+        if let Some(v) = self.kind.as_ref() {
+            let v = zk_login_second_signature::Kind::try_from(*v)
+                .map_err(|_| serde::ser::Error::custom(
+                    format!("Invalid variant {}", * v),
+                ))?;
+            struct_ser.serialize_field("kind", &v)?;
+        }
+        if let Some(v) = self.enclave_signature.as_ref() {
+            struct_ser.serialize_field("enclaveSignature", v)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for ZkLoginSecondSignature {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &["kind", "enclave_signature", "enclaveSignature"];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            Kind,
+            EnclaveSignature,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "kind" => Ok(GeneratedField::Kind),
+                            "enclaveSignature" | "enclave_signature" => {
+                                Ok(GeneratedField::EnclaveSignature)
+                            }
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = ZkLoginSecondSignature;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.ZkLoginSecondSignature")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<ZkLoginSecondSignature, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut kind__ = None;
+                let mut enclave_signature__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::Kind => {
+                            if kind__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("kind"));
+                            }
+                            kind__ = map_
+                                .next_value::<
+                                    ::std::option::Option<zk_login_second_signature::Kind>,
+                                >()?
+                                .map(|x| x as i32);
+                        }
+                        GeneratedField::EnclaveSignature => {
+                            if enclave_signature__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("enclaveSignature"),
+                                );
+                            }
+                            enclave_signature__ = map_.next_value()?;
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(ZkLoginSecondSignature {
+                    kind: kind__,
+                    enclave_signature: enclave_signature__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.ZkLoginSecondSignature",
+                FIELDS,
+                GeneratedVisitor,
+            )
+    }
+}
+impl serde::Serialize for zk_login_second_signature::Kind {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let variant = match self {
+            Self::Unknown => "KIND_UNKNOWN",
+            Self::None => "NONE",
+            Self::EnokiEnclave => "ENOKI_ENCLAVE",
+        };
+        serializer.serialize_str(variant)
+    }
+}
+impl<'de> serde::Deserialize<'de> for zk_login_second_signature::Kind {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &["KIND_UNKNOWN", "NONE", "ENOKI_ENCLAVE"];
+        struct GeneratedVisitor;
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = zk_login_second_signature::Kind;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                write!(formatter, "expected one of: {:?}", FIELDS)
+            }
+            fn visit_i64<E>(self, v: i64) -> std::result::Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                i32::try_from(v)
+                    .ok()
+                    .and_then(|x| x.try_into().ok())
+                    .ok_or_else(|| {
+                        serde::de::Error::invalid_value(
+                            serde::de::Unexpected::Signed(v),
+                            &self,
+                        )
+                    })
+            }
+            fn visit_u64<E>(self, v: u64) -> std::result::Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                i32::try_from(v)
+                    .ok()
+                    .and_then(|x| x.try_into().ok())
+                    .ok_or_else(|| {
+                        serde::de::Error::invalid_value(
+                            serde::de::Unexpected::Unsigned(v),
+                            &self,
+                        )
+                    })
+            }
+            fn visit_str<E>(self, value: &str) -> std::result::Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                match value {
+                    "KIND_UNKNOWN" => Ok(zk_login_second_signature::Kind::Unknown),
+                    "NONE" => Ok(zk_login_second_signature::Kind::None),
+                    "ENOKI_ENCLAVE" => Ok(zk_login_second_signature::Kind::EnokiEnclave),
+                    _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
+                }
+            }
+        }
+        deserializer.deserialize_any(GeneratedVisitor)
+    }
+}
+impl serde::Serialize for ZkLoginWithEnclave {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0usize;
+        if self.inputs.is_some() {
+            len += 1;
+        }
+        if self.max_epoch.is_some() {
+            len += 1;
+        }
+        if self.user_signature.is_some() {
+            len += 1;
+        }
+        if self.second_signature.is_some() {
+            len += 1;
+        }
+        if self.public_identifier.is_some() {
+            len += 1;
+        }
+        if self.jwk_id.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer
+            .serialize_struct("sui.rpc.v2.ZkLoginWithEnclave", len)?;
+        if let Some(v) = self.inputs.as_ref() {
+            struct_ser.serialize_field("inputs", v)?;
+        }
+        if let Some(v) = self.max_epoch.as_ref() {
+            #[allow(clippy::needless_borrow)]
+            #[allow(clippy::needless_borrows_for_generic_args)]
+            struct_ser.serialize_field("maxEpoch", ToString::to_string(&v).as_str())?;
+        }
+        if let Some(v) = self.user_signature.as_ref() {
+            struct_ser.serialize_field("userSignature", v)?;
+        }
+        if let Some(v) = self.second_signature.as_ref() {
+            struct_ser.serialize_field("secondSignature", v)?;
+        }
+        if let Some(v) = self.public_identifier.as_ref() {
+            struct_ser.serialize_field("publicIdentifier", v)?;
+        }
+        if let Some(v) = self.jwk_id.as_ref() {
+            struct_ser.serialize_field("jwkId", v)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for ZkLoginWithEnclave {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "inputs",
+            "max_epoch",
+            "maxEpoch",
+            "user_signature",
+            "userSignature",
+            "second_signature",
+            "secondSignature",
+            "public_identifier",
+            "publicIdentifier",
+            "jwk_id",
+            "jwkId",
+        ];
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            Inputs,
+            MaxEpoch,
+            UserSignature,
+            SecondSignature,
+            PublicIdentifier,
+            JwkId,
+            __SkipField__,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(
+                deserializer: D,
+            ) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+                impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+                    type Value = GeneratedField;
+                    fn expecting(
+                        &self,
+                        formatter: &mut std::fmt::Formatter<'_>,
+                    ) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", FIELDS)
+                    }
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(
+                        self,
+                        value: &str,
+                    ) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "inputs" => Ok(GeneratedField::Inputs),
+                            "maxEpoch" | "max_epoch" => Ok(GeneratedField::MaxEpoch),
+                            "userSignature" | "user_signature" => {
+                                Ok(GeneratedField::UserSignature)
+                            }
+                            "secondSignature" | "second_signature" => {
+                                Ok(GeneratedField::SecondSignature)
+                            }
+                            "publicIdentifier" | "public_identifier" => {
+                                Ok(GeneratedField::PublicIdentifier)
+                            }
+                            "jwkId" | "jwk_id" => Ok(GeneratedField::JwkId),
+                            _ => Ok(GeneratedField::__SkipField__),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        #[allow(clippy::useless_conversion)]
+        #[allow(clippy::unit_arg)]
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = ZkLoginWithEnclave;
+            fn expecting(
+                &self,
+                formatter: &mut std::fmt::Formatter<'_>,
+            ) -> std::fmt::Result {
+                formatter.write_str("struct sui.rpc.v2.ZkLoginWithEnclave")
+            }
+            fn visit_map<V>(
+                self,
+                mut map_: V,
+            ) -> std::result::Result<ZkLoginWithEnclave, V::Error>
+            where
+                V: serde::de::MapAccess<'de>,
+            {
+                let mut inputs__ = None;
+                let mut max_epoch__ = None;
+                let mut user_signature__ = None;
+                let mut second_signature__ = None;
+                let mut public_identifier__ = None;
+                let mut jwk_id__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::Inputs => {
+                            if inputs__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("inputs"));
+                            }
+                            inputs__ = map_.next_value()?;
+                        }
+                        GeneratedField::MaxEpoch => {
+                            if max_epoch__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("maxEpoch"));
+                            }
+                            max_epoch__ = map_
+                                .next_value::<
+                                    ::std::option::Option<crate::_serde::NumberDeserialize<_>>,
+                                >()?
+                                .map(|x| x.0);
+                        }
+                        GeneratedField::UserSignature => {
+                            if user_signature__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("userSignature"),
+                                );
+                            }
+                            user_signature__ = map_.next_value()?;
+                        }
+                        GeneratedField::SecondSignature => {
+                            if second_signature__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("secondSignature"),
+                                );
+                            }
+                            second_signature__ = map_.next_value()?;
+                        }
+                        GeneratedField::PublicIdentifier => {
+                            if public_identifier__.is_some() {
+                                return Err(
+                                    serde::de::Error::duplicate_field("publicIdentifier"),
+                                );
+                            }
+                            public_identifier__ = map_.next_value()?;
+                        }
+                        GeneratedField::JwkId => {
+                            if jwk_id__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("jwkId"));
+                            }
+                            jwk_id__ = map_.next_value()?;
+                        }
+                        GeneratedField::__SkipField__ => {
+                            let _ = map_.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(ZkLoginWithEnclave {
+                    inputs: inputs__,
+                    max_epoch: max_epoch__,
+                    user_signature: user_signature__,
+                    second_signature: second_signature__,
+                    public_identifier: public_identifier__,
+                    jwk_id: jwk_id__,
+                })
+            }
+        }
+        deserializer
+            .deserialize_struct(
+                "sui.rpc.v2.ZkLoginWithEnclave",
                 FIELDS,
                 GeneratedVisitor,
             )
