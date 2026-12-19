@@ -54,6 +54,7 @@ pub use zklogin::ZkLoginAuthenticator;
 pub use zklogin::ZkLoginClaim;
 pub use zklogin::ZkLoginEnclavePublicKey;
 pub use zklogin::ZkLoginEnclaveSignature;
+pub use zklogin::ZkLoginGuardianStatement;
 pub use zklogin::ZkLoginInputs;
 pub use zklogin::ZkLoginInputsV2;
 pub use zklogin::ZkLoginProof;

@@ -187,6 +187,7 @@ pub use crypto::ZkLoginAuthenticator;
 pub use crypto::ZkLoginClaim;
 pub use crypto::ZkLoginEnclavePublicKey;
 pub use crypto::ZkLoginEnclaveSignature;
+pub use crypto::ZkLoginGuardianStatement;
 pub use crypto::ZkLoginInputs;
 pub use crypto::ZkLoginInputsV2;
 pub use crypto::ZkLoginProof;

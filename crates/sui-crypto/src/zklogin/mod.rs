@@ -9,6 +9,7 @@ use sui_sdk_types::UserSignature;
 use sui_sdk_types::ZkLoginAuthenticator;
 use sui_sdk_types::ZkLoginEnclavePublicKey;
 use sui_sdk_types::ZkLoginEnclaveSignature;
+use sui_sdk_types::ZkLoginGuardianStatement;
 use verify::CircuitVersion;
 
 mod poseidon;
@@ -124,13 +125,15 @@ impl Verifier<sui_sdk_types::VersionedZkLoginAuthenticator> for ZkloginVerifier 
         match &v2.second_signature {
             sui_sdk_types::ZkLoginSecondSignature::None => {}
             sui_sdk_types::ZkLoginSecondSignature::EnokiEnclave(enclave) => {
-                let statement = guardian_message(
-                    ephemeral_hash.inner(),
-                    v2.max_epoch,
-                    v2.inputs.address_seed_sha256(),
-                    v2.inputs.iss(),
-                    modulus.as_bytes(),
-                )?;
+                let statement = ZkLoginGuardianStatement {
+                    eph_pk_hash: *ephemeral_hash.inner(),
+                    max_epoch: v2.max_epoch,
+                    address_seed: *v2.inputs.address_seed_sha256(),
+                    iss: v2.inputs.iss(),
+                    modulus: modulus.as_bytes(),
+                }
+                .to_bytes()
+                .map_err(SignatureError::from_source)?;
                 match enclave {
                     ZkLoginEnclaveSignature::IndexedP384 { key_index, sig } => {
                         let Some(ZkLoginEnclavePublicKey::Secp384r1(key)) =
@@ -150,7 +153,7 @@ impl Verifier<sui_sdk_types::VersionedZkLoginAuthenticator> for ZkloginVerifier 
 
 // zklogin-guardian/src/login/statement.rs uses this version for both the
 // signed message and the service response. The SDK's combined flag is separate.
-const GUARDIAN_VERSION: u8 = 1;
+const GUARDIAN_VERSION: u8 = ZkLoginGuardianStatement::VERSION;
 
 /// Convert the guardian service's `version || key_index || flag || signature`
 /// into a typed `ZkLoginEnclaveSignature`. This parses the response without verifying it.
@@ -172,23 +175,6 @@ pub fn parse_guardian_signature(bytes: &[u8]) -> Result<ZkLoginEnclaveSignature,
             "unsupported guardian signature scheme",
         )),
     }
-}
-
-fn guardian_message(
-    ephemeral_hash: &[u8; 32],
-    max_epoch: u64,
-    address_seed: &[u8; 32],
-    issuer: &str,
-    modulus: &[u8],
-) -> Result<Vec<u8>, SignatureError> {
-    // Use the decoded JWT issuer and the unpadded big-endian RSA modulus.
-    let mut message = vec![GUARDIAN_VERSION];
-    bcs::serialize_into(
-        &mut message,
-        &(ephemeral_hash, max_epoch, address_seed, issuer, modulus),
-    )
-    .map_err(SignatureError::from_source)?;
-    Ok(message)
 }
 
 impl Verifier<UserSignature> for ZkloginVerifier {

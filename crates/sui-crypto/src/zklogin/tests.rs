@@ -344,17 +344,18 @@ fn guardian_p384_signature_vector() {
         [&[0, 3][..], &response[3..]].concat()
     );
     let modulus = base64ct::Base64UrlUnpadded::decode_vec("whYOFK2Ocbbpb_zVypi9SeKiNUqKQH0zTKN1-6fpCTu6ZalGI82s7XK3tan4dJt90ptUPKD2zvxqTzFNfx4HHHsrYCf2-FMLn1VTJfQazA2BvJqAwcpW1bqRUEty8tS_Yv4hRvWfQPcc2Gc3-_fQOOW57zVy-rNoJc744kb30NjQxdGp03J2S3GLQu7oKtSDDPooQHD38PEMNnITf0pj-KgDPjymkMGoJlO3aKppsjfbt_AH6GGdRghYRLOUwQU-h-ofWHR3lbYiKtXPn5dN24kiHy61e3VAQ9_YAZlwXC_99GGtw_NpghFAuM4P1JDn0DppJldy3PGFC0GfBCZASw").unwrap();
-    let message = guardian_message(
-        &decode("Kd+/aIq856tDu45wyuFYrpYRluchRA9RVIL4uhaEOQ8=")
+    let message = ZkLoginGuardianStatement {
+        eph_pk_hash: decode("Kd+/aIq856tDu45wyuFYrpYRluchRA9RVIL4uhaEOQ8=")
             .try_into()
             .unwrap(),
-        10,
-        &decode("nMPyaKlUvqn6SCZkWyaeFy8PWTF+cDUtmbGDHgq8EZ0=")
+        max_epoch: 10,
+        address_seed: decode("nMPyaKlUvqn6SCZkWyaeFy8PWTF+cDUtmbGDHgq8EZ0=")
             .try_into()
             .unwrap(),
-        "https://accounts.google.com",
-        &modulus,
-    )
+        iss: "https://accounts.google.com",
+        modulus: &modulus,
+    }
+    .to_bytes()
     .unwrap();
     crate::secp384r1::Secp384r1VerifyingKey::new(&key)
         .unwrap()

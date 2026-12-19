@@ -214,6 +214,31 @@ pub enum ZkLoginEnclavePublicKey {
     Secp384r1(crate::Secp384r1PublicKey),
 }
 
+/// Canonical statement signed by a zkLogin guardian enclave (`VERSION || bcs(statement)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde_derive::Serialize))]
+pub struct ZkLoginGuardianStatement<'a> {
+    pub eph_pk_hash: [u8; 32],
+    pub max_epoch: EpochId,
+    pub address_seed: [u8; 32],
+    pub iss: &'a str,
+    pub modulus: &'a [u8],
+}
+
+impl ZkLoginGuardianStatement<'_> {
+    /// Current version prefix of the signed guardian statement.
+    pub const VERSION: u8 = 1;
+
+    /// Serialize as `VERSION || bcs(statement)`.
+    #[cfg(feature = "serde")]
+    #[cfg_attr(doc_cfg, doc(cfg(feature = "serde")))]
+    pub fn to_bytes(&self) -> Result<Vec<u8>, bcs::Error> {
+        let mut message = vec![Self::VERSION];
+        bcs::serialize_into(&mut message, self)?;
+        Ok(message)
+    }
+}
+
 impl ZkLoginEnclavePublicKey {
     /// Parse a flagged enclave public key (`flag || key`) stored in the on-chain guardian registry.
     pub fn from_flagged_bytes(bytes: &[u8]) -> Result<Self, InvalidZkLoginAuthenticatorError> {
