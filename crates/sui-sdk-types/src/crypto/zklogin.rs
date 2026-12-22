@@ -176,10 +176,8 @@ pub struct ZkLoginClaim {
 #[derive(Debug)]
 pub struct InvalidZkLoginAuthenticatorError(String);
 
-#[cfg(feature = "serde")]
-#[cfg_attr(doc_cfg, doc(cfg(feature = "serde")))]
 impl InvalidZkLoginAuthenticatorError {
-    fn new<T: Into<String>>(err: T) -> Self {
+    pub(super) fn new<T: Into<String>>(err: T) -> Self {
         Self(err.into())
     }
 }
@@ -335,9 +333,9 @@ fn decode_base64_url(
 /// Struct that represents a standard JWT header according to
 /// https://openid.net/specs/openid-connect-core-1_0.html
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct JwtHeader {
+pub(super) struct JwtHeader {
     alg: String,
-    kid: String,
+    pub(super) kid: String,
     typ: Option<String>,
 }
 
@@ -347,7 +345,15 @@ impl JwtHeader {
         use base64ct::Base64UrlUnpadded;
         use base64ct::Encoding;
 
-        #[derive(serde_derive::Serialize, serde_derive::Deserialize)]
+        let header_bytes = Base64UrlUnpadded::decode_vec(s)
+            .map_err(|e| InvalidZkLoginAuthenticatorError::new(format!("invalid base64: {e}")))?;
+        Self::from_json(&header_bytes)
+    }
+
+    /// Parse the decoded JWT header shared by both zkLogin versions.
+    #[cfg(feature = "serde")]
+    pub(super) fn from_json(header_bytes: &[u8]) -> Result<Self, InvalidZkLoginAuthenticatorError> {
+        #[derive(serde_derive::Deserialize)]
         struct Header {
             alg: String,
             kid: String,
@@ -355,9 +361,7 @@ impl JwtHeader {
             typ: Option<String>,
         }
 
-        let header_bytes = Base64UrlUnpadded::decode_vec(s)
-            .map_err(|e| InvalidZkLoginAuthenticatorError::new(format!("invalid base64: {e}")))?;
-        let Header { alg, kid, typ } = serde_json::from_slice(&header_bytes)
+        let Header { alg, kid, typ } = serde_json::from_slice(header_bytes)
             .map_err(|e| InvalidZkLoginAuthenticatorError::new(format!("invalid json: {e}")))?;
         if alg != "RS256" {
             return Err(InvalidZkLoginAuthenticatorError::new(

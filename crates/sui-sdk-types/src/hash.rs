@@ -344,6 +344,7 @@ impl crate::MultisigCommittee {
                 Secp256k1(p) => p.write_into_hasher(&mut hasher),
                 Secp256r1(p) => p.write_into_hasher(&mut hasher),
                 ZkLogin(p) => p.write_into_hasher_padded(&mut hasher),
+                VersionedZkLogin(p) => p.write_into_hasher(&mut hasher),
                 Passkey(p) => p.write_into_hasher(&mut hasher),
                 MlDsa65(p) => p.write_into_hasher(&mut hasher),
                 Secp384r1(p) => p.write_into_hasher(&mut hasher),
@@ -390,6 +391,9 @@ impl crate::UserSignature {
             }
             crate::UserSignature::ZkLogin(zk) => {
                 zk.inputs.public_identifier().internal_derive_addresses()
+            }
+            crate::UserSignature::VersionedZkLogin(zk) => {
+                DerivedAddressIter::new(zk.public_identifier().derive_address())
             }
             crate::UserSignature::Passkey(passkey) => {
                 DerivedAddressIter::new(passkey.derive_address())
@@ -635,6 +639,33 @@ impl crate::Address {
         );
 
         self.derive_dynamic_child_id(&struct_tag.into(), key_bytes)
+    }
+}
+
+impl crate::VersionedZkLoginPublicIdentifier {
+    /// Hash the same identity bytes for standalone and multisig signers.
+    fn write_into_hasher(&self, hasher: &mut Hasher) {
+        let Self::V2(id) = self;
+        // The authenticator's BCS variant is independent of the account identity.
+        hasher.update([self.scheme().to_u8(), id.iss().len() as u8]);
+        hasher.update(id.iss().as_bytes());
+        hasher.update([id.second_signature_kind as u8]);
+        hasher.update(id.address_seed_sha256);
+    }
+
+    /// Derive the V2 address as
+    /// `BLAKE2b-256(0x08 || iss.len() as u8 || iss || second_signature_kind || address_seed_sha256)`.
+    pub fn derive_address(&self) -> Address {
+        let mut h = Hasher::new();
+        self.write_into_hasher(&mut h);
+        Address::new(h.finalize().into_inner())
+    }
+}
+
+impl crate::VersionedZkLoginAuthenticator {
+    /// Derive the address corresponding to this versioned zkLogin authenticator.
+    pub fn derive_address(&self) -> Address {
+        self.public_identifier().derive_address()
     }
 }
 
