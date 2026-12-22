@@ -8178,6 +8178,12 @@ pub(crate) mod _field_impls {
             number: 6i32,
             message_fields: Some(PasskeyAuthenticator::FIELDS),
         };
+        pub const VERSIONED_ZKLOGIN_FIELD: &'static MessageField = &MessageField {
+            name: "versioned_zklogin",
+            json_name: "versionedZklogin",
+            number: 8i32,
+            message_fields: Some(VersionedZkLoginAuthenticator::FIELDS),
+        };
     }
     impl MessageFields for UserSignature {
         const FIELDS: &'static [&'static MessageField] = &[
@@ -8187,6 +8193,7 @@ pub(crate) mod _field_impls {
             Self::MULTISIG_FIELD,
             Self::ZKLOGIN_FIELD,
             Self::PASSKEY_FIELD,
+            Self::VERSIONED_ZKLOGIN_FIELD,
         ];
     }
     impl UserSignature {
@@ -8232,6 +8239,12 @@ pub(crate) mod _field_impls {
         pub fn passkey(mut self) -> PasskeyAuthenticatorFieldPathBuilder {
             self.path.push(UserSignature::PASSKEY_FIELD.name);
             PasskeyAuthenticatorFieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn versioned_zklogin(
+            mut self,
+        ) -> VersionedZkLoginAuthenticatorFieldPathBuilder {
+            self.path.push(UserSignature::VERSIONED_ZKLOGIN_FIELD.name);
+            VersionedZkLoginAuthenticatorFieldPathBuilder::new_with_base(self.path)
         }
     }
     impl SimpleSignature {
@@ -8343,6 +8356,102 @@ pub(crate) mod _field_impls {
             self.finish()
         }
     }
+    impl VersionedZkLoginPublicIdentifier {
+        pub const V2_FIELD: &'static MessageField = &MessageField {
+            name: "v2",
+            json_name: "v2",
+            number: 1i32,
+            message_fields: Some(ZkLoginPublicIdentifierV2::FIELDS),
+        };
+    }
+    impl MessageFields for VersionedZkLoginPublicIdentifier {
+        const FIELDS: &'static [&'static MessageField] = &[Self::V2_FIELD];
+    }
+    impl VersionedZkLoginPublicIdentifier {
+        pub fn path_builder() -> VersionedZkLoginPublicIdentifierFieldPathBuilder {
+            VersionedZkLoginPublicIdentifierFieldPathBuilder::new()
+        }
+    }
+    pub struct VersionedZkLoginPublicIdentifierFieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl VersionedZkLoginPublicIdentifierFieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn v2(mut self) -> ZkLoginPublicIdentifierV2FieldPathBuilder {
+            self.path.push(VersionedZkLoginPublicIdentifier::V2_FIELD.name);
+            ZkLoginPublicIdentifierV2FieldPathBuilder::new_with_base(self.path)
+        }
+    }
+    impl ZkLoginPublicIdentifierV2 {
+        pub const ISS_FIELD: &'static MessageField = &MessageField {
+            name: "iss",
+            json_name: "iss",
+            number: 1i32,
+            message_fields: None,
+        };
+        pub const ADDRESS_SEED_SHA256_FIELD: &'static MessageField = &MessageField {
+            name: "address_seed_sha256",
+            json_name: "addressSeedSha256",
+            number: 2i32,
+            message_fields: None,
+        };
+        pub const SECOND_SIGNATURE_KIND_FIELD: &'static MessageField = &MessageField {
+            name: "second_signature_kind",
+            json_name: "secondSignatureKind",
+            number: 3i32,
+            message_fields: None,
+        };
+    }
+    impl MessageFields for ZkLoginPublicIdentifierV2 {
+        const FIELDS: &'static [&'static MessageField] = &[
+            Self::ISS_FIELD,
+            Self::ADDRESS_SEED_SHA256_FIELD,
+            Self::SECOND_SIGNATURE_KIND_FIELD,
+        ];
+    }
+    impl ZkLoginPublicIdentifierV2 {
+        pub fn path_builder() -> ZkLoginPublicIdentifierV2FieldPathBuilder {
+            ZkLoginPublicIdentifierV2FieldPathBuilder::new()
+        }
+    }
+    pub struct ZkLoginPublicIdentifierV2FieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl ZkLoginPublicIdentifierV2FieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn iss(mut self) -> String {
+            self.path.push(ZkLoginPublicIdentifierV2::ISS_FIELD.name);
+            self.finish()
+        }
+        pub fn address_seed_sha256(mut self) -> String {
+            self.path.push(ZkLoginPublicIdentifierV2::ADDRESS_SEED_SHA256_FIELD.name);
+            self.finish()
+        }
+        pub fn second_signature_kind(mut self) -> String {
+            self.path.push(ZkLoginPublicIdentifierV2::SECOND_SIGNATURE_KIND_FIELD.name);
+            self.finish()
+        }
+    }
     impl MultisigMemberPublicKey {
         pub const SCHEME_FIELD: &'static MessageField = &MessageField {
             name: "scheme",
@@ -8362,12 +8471,19 @@ pub(crate) mod _field_impls {
             number: 3i32,
             message_fields: Some(ZkLoginPublicIdentifier::FIELDS),
         };
+        pub const VERSIONED_ZKLOGIN_FIELD: &'static MessageField = &MessageField {
+            name: "versioned_zklogin",
+            json_name: "versionedZklogin",
+            number: 4i32,
+            message_fields: Some(VersionedZkLoginPublicIdentifier::FIELDS),
+        };
     }
     impl MessageFields for MultisigMemberPublicKey {
         const FIELDS: &'static [&'static MessageField] = &[
             Self::SCHEME_FIELD,
             Self::PUBLIC_KEY_FIELD,
             Self::ZKLOGIN_FIELD,
+            Self::VERSIONED_ZKLOGIN_FIELD,
         ];
     }
     impl MultisigMemberPublicKey {
@@ -8401,6 +8517,12 @@ pub(crate) mod _field_impls {
         pub fn zklogin(mut self) -> ZkLoginPublicIdentifierFieldPathBuilder {
             self.path.push(MultisigMemberPublicKey::ZKLOGIN_FIELD.name);
             ZkLoginPublicIdentifierFieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn versioned_zklogin(
+            mut self,
+        ) -> VersionedZkLoginPublicIdentifierFieldPathBuilder {
+            self.path.push(MultisigMemberPublicKey::VERSIONED_ZKLOGIN_FIELD.name);
+            VersionedZkLoginPublicIdentifierFieldPathBuilder::new_with_base(self.path)
         }
     }
     impl MultisigMember {
@@ -8597,6 +8719,12 @@ pub(crate) mod _field_impls {
             number: 4i32,
             message_fields: Some(PasskeyAuthenticator::FIELDS),
         };
+        pub const VERSIONED_ZKLOGIN_FIELD: &'static MessageField = &MessageField {
+            name: "versioned_zklogin",
+            json_name: "versionedZklogin",
+            number: 6i32,
+            message_fields: Some(VersionedZkLoginAuthenticator::FIELDS),
+        };
     }
     impl MessageFields for MultisigMemberSignature {
         const FIELDS: &'static [&'static MessageField] = &[
@@ -8604,6 +8732,7 @@ pub(crate) mod _field_impls {
             Self::SIGNATURE_FIELD,
             Self::ZKLOGIN_FIELD,
             Self::PASSKEY_FIELD,
+            Self::VERSIONED_ZKLOGIN_FIELD,
         ];
     }
     impl MultisigMemberSignature {
@@ -8641,6 +8770,12 @@ pub(crate) mod _field_impls {
         pub fn passkey(mut self) -> PasskeyAuthenticatorFieldPathBuilder {
             self.path.push(MultisigMemberSignature::PASSKEY_FIELD.name);
             PasskeyAuthenticatorFieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn versioned_zklogin(
+            mut self,
+        ) -> VersionedZkLoginAuthenticatorFieldPathBuilder {
+            self.path.push(MultisigMemberSignature::VERSIONED_ZKLOGIN_FIELD.name);
+            VersionedZkLoginAuthenticatorFieldPathBuilder::new_with_base(self.path)
         }
     }
     impl ZkLoginAuthenticator {
@@ -8723,6 +8858,322 @@ pub(crate) mod _field_impls {
         pub fn jwk_id(mut self) -> JwkIdFieldPathBuilder {
             self.path.push(ZkLoginAuthenticator::JWK_ID_FIELD.name);
             JwkIdFieldPathBuilder::new_with_base(self.path)
+        }
+    }
+    impl VersionedZkLoginAuthenticator {
+        pub const V2_FIELD: &'static MessageField = &MessageField {
+            name: "v2",
+            json_name: "v2",
+            number: 1i32,
+            message_fields: Some(ZkLoginWithEnclave::FIELDS),
+        };
+    }
+    impl MessageFields for VersionedZkLoginAuthenticator {
+        const FIELDS: &'static [&'static MessageField] = &[Self::V2_FIELD];
+    }
+    impl VersionedZkLoginAuthenticator {
+        pub fn path_builder() -> VersionedZkLoginAuthenticatorFieldPathBuilder {
+            VersionedZkLoginAuthenticatorFieldPathBuilder::new()
+        }
+    }
+    pub struct VersionedZkLoginAuthenticatorFieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl VersionedZkLoginAuthenticatorFieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn v2(mut self) -> ZkLoginWithEnclaveFieldPathBuilder {
+            self.path.push(VersionedZkLoginAuthenticator::V2_FIELD.name);
+            ZkLoginWithEnclaveFieldPathBuilder::new_with_base(self.path)
+        }
+    }
+    impl ZkLoginWithEnclave {
+        pub const USER_SIGNATURE_FIELD: &'static MessageField = &MessageField {
+            name: "user_signature",
+            json_name: "userSignature",
+            number: 3i32,
+            message_fields: Some(SimpleSignature::FIELDS),
+        };
+        pub const SECOND_SIGNATURE_FIELD: &'static MessageField = &MessageField {
+            name: "second_signature",
+            json_name: "secondSignature",
+            number: 4i32,
+            message_fields: Some(ZkLoginSecondSignature::FIELDS),
+        };
+        pub const PUBLIC_IDENTIFIER_FIELD: &'static MessageField = &MessageField {
+            name: "public_identifier",
+            json_name: "publicIdentifier",
+            number: 5i32,
+            message_fields: Some(ZkLoginPublicIdentifierV2::FIELDS),
+        };
+        pub const JWK_ID_FIELD: &'static MessageField = &MessageField {
+            name: "jwk_id",
+            json_name: "jwkId",
+            number: 6i32,
+            message_fields: Some(JwkId::FIELDS),
+        };
+        pub const ZKP_BUNDLE_BCS_FIELD: &'static MessageField = &MessageField {
+            name: "zkp_bundle_bcs",
+            json_name: "zkpBundleBcs",
+            number: 7i32,
+            message_fields: None,
+        };
+    }
+    impl MessageFields for ZkLoginWithEnclave {
+        const FIELDS: &'static [&'static MessageField] = &[
+            Self::USER_SIGNATURE_FIELD,
+            Self::SECOND_SIGNATURE_FIELD,
+            Self::PUBLIC_IDENTIFIER_FIELD,
+            Self::JWK_ID_FIELD,
+            Self::ZKP_BUNDLE_BCS_FIELD,
+        ];
+    }
+    impl ZkLoginWithEnclave {
+        pub fn path_builder() -> ZkLoginWithEnclaveFieldPathBuilder {
+            ZkLoginWithEnclaveFieldPathBuilder::new()
+        }
+    }
+    pub struct ZkLoginWithEnclaveFieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl ZkLoginWithEnclaveFieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn user_signature(mut self) -> SimpleSignatureFieldPathBuilder {
+            self.path.push(ZkLoginWithEnclave::USER_SIGNATURE_FIELD.name);
+            SimpleSignatureFieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn second_signature(mut self) -> ZkLoginSecondSignatureFieldPathBuilder {
+            self.path.push(ZkLoginWithEnclave::SECOND_SIGNATURE_FIELD.name);
+            ZkLoginSecondSignatureFieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn public_identifier(mut self) -> ZkLoginPublicIdentifierV2FieldPathBuilder {
+            self.path.push(ZkLoginWithEnclave::PUBLIC_IDENTIFIER_FIELD.name);
+            ZkLoginPublicIdentifierV2FieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn jwk_id(mut self) -> JwkIdFieldPathBuilder {
+            self.path.push(ZkLoginWithEnclave::JWK_ID_FIELD.name);
+            JwkIdFieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn zkp_bundle_bcs(mut self) -> String {
+            self.path.push(ZkLoginWithEnclave::ZKP_BUNDLE_BCS_FIELD.name);
+            self.finish()
+        }
+    }
+    impl ZkLoginSecondSignature {
+        pub const KIND_FIELD: &'static MessageField = &MessageField {
+            name: "kind",
+            json_name: "kind",
+            number: 1i32,
+            message_fields: None,
+        };
+        pub const ENCLAVE_SIGNATURE_FIELD: &'static MessageField = &MessageField {
+            name: "enclave_signature",
+            json_name: "enclaveSignature",
+            number: 2i32,
+            message_fields: Some(ZkLoginEnclaveSignature::FIELDS),
+        };
+    }
+    impl MessageFields for ZkLoginSecondSignature {
+        const FIELDS: &'static [&'static MessageField] = &[
+            Self::KIND_FIELD,
+            Self::ENCLAVE_SIGNATURE_FIELD,
+        ];
+    }
+    impl ZkLoginSecondSignature {
+        pub fn path_builder() -> ZkLoginSecondSignatureFieldPathBuilder {
+            ZkLoginSecondSignatureFieldPathBuilder::new()
+        }
+    }
+    pub struct ZkLoginSecondSignatureFieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl ZkLoginSecondSignatureFieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn kind(mut self) -> String {
+            self.path.push(ZkLoginSecondSignature::KIND_FIELD.name);
+            self.finish()
+        }
+        pub fn enclave_signature(mut self) -> ZkLoginEnclaveSignatureFieldPathBuilder {
+            self.path.push(ZkLoginSecondSignature::ENCLAVE_SIGNATURE_FIELD.name);
+            ZkLoginEnclaveSignatureFieldPathBuilder::new_with_base(self.path)
+        }
+    }
+    impl ZkLoginEnclaveSignature {
+        pub const INDEXED_P384_FIELD: &'static MessageField = &MessageField {
+            name: "indexed_p384",
+            json_name: "indexedP384",
+            number: 1i32,
+            message_fields: Some(ZkLoginEnclaveIndexedP384::FIELDS),
+        };
+        pub const INDEXED_ML_DSA65_FIELD: &'static MessageField = &MessageField {
+            name: "indexed_ml_dsa65",
+            json_name: "indexedMlDsa65",
+            number: 2i32,
+            message_fields: Some(ZkLoginEnclaveIndexedMlDsa65::FIELDS),
+        };
+    }
+    impl MessageFields for ZkLoginEnclaveSignature {
+        const FIELDS: &'static [&'static MessageField] = &[
+            Self::INDEXED_P384_FIELD,
+            Self::INDEXED_ML_DSA65_FIELD,
+        ];
+    }
+    impl ZkLoginEnclaveSignature {
+        pub fn path_builder() -> ZkLoginEnclaveSignatureFieldPathBuilder {
+            ZkLoginEnclaveSignatureFieldPathBuilder::new()
+        }
+    }
+    pub struct ZkLoginEnclaveSignatureFieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl ZkLoginEnclaveSignatureFieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn indexed_p384(mut self) -> ZkLoginEnclaveIndexedP384FieldPathBuilder {
+            self.path.push(ZkLoginEnclaveSignature::INDEXED_P384_FIELD.name);
+            ZkLoginEnclaveIndexedP384FieldPathBuilder::new_with_base(self.path)
+        }
+        pub fn indexed_ml_dsa65(
+            mut self,
+        ) -> ZkLoginEnclaveIndexedMlDsa65FieldPathBuilder {
+            self.path.push(ZkLoginEnclaveSignature::INDEXED_ML_DSA65_FIELD.name);
+            ZkLoginEnclaveIndexedMlDsa65FieldPathBuilder::new_with_base(self.path)
+        }
+    }
+    impl ZkLoginEnclaveIndexedP384 {
+        pub const KEY_INDEX_FIELD: &'static MessageField = &MessageField {
+            name: "key_index",
+            json_name: "keyIndex",
+            number: 1i32,
+            message_fields: None,
+        };
+        pub const SIGNATURE_FIELD: &'static MessageField = &MessageField {
+            name: "signature",
+            json_name: "signature",
+            number: 2i32,
+            message_fields: None,
+        };
+    }
+    impl MessageFields for ZkLoginEnclaveIndexedP384 {
+        const FIELDS: &'static [&'static MessageField] = &[
+            Self::KEY_INDEX_FIELD,
+            Self::SIGNATURE_FIELD,
+        ];
+    }
+    impl ZkLoginEnclaveIndexedP384 {
+        pub fn path_builder() -> ZkLoginEnclaveIndexedP384FieldPathBuilder {
+            ZkLoginEnclaveIndexedP384FieldPathBuilder::new()
+        }
+    }
+    pub struct ZkLoginEnclaveIndexedP384FieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl ZkLoginEnclaveIndexedP384FieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn key_index(mut self) -> String {
+            self.path.push(ZkLoginEnclaveIndexedP384::KEY_INDEX_FIELD.name);
+            self.finish()
+        }
+        pub fn signature(mut self) -> String {
+            self.path.push(ZkLoginEnclaveIndexedP384::SIGNATURE_FIELD.name);
+            self.finish()
+        }
+    }
+    impl ZkLoginEnclaveIndexedMlDsa65 {
+        pub const KEY_INDEX_FIELD: &'static MessageField = &MessageField {
+            name: "key_index",
+            json_name: "keyIndex",
+            number: 1i32,
+            message_fields: None,
+        };
+        pub const SIGNATURE_FIELD: &'static MessageField = &MessageField {
+            name: "signature",
+            json_name: "signature",
+            number: 2i32,
+            message_fields: None,
+        };
+    }
+    impl MessageFields for ZkLoginEnclaveIndexedMlDsa65 {
+        const FIELDS: &'static [&'static MessageField] = &[
+            Self::KEY_INDEX_FIELD,
+            Self::SIGNATURE_FIELD,
+        ];
+    }
+    impl ZkLoginEnclaveIndexedMlDsa65 {
+        pub fn path_builder() -> ZkLoginEnclaveIndexedMlDsa65FieldPathBuilder {
+            ZkLoginEnclaveIndexedMlDsa65FieldPathBuilder::new()
+        }
+    }
+    pub struct ZkLoginEnclaveIndexedMlDsa65FieldPathBuilder {
+        path: Vec<&'static str>,
+    }
+    impl ZkLoginEnclaveIndexedMlDsa65FieldPathBuilder {
+        #[allow(clippy::new_without_default)]
+        pub fn new() -> Self {
+            Self { path: Default::default() }
+        }
+        #[doc(hidden)]
+        pub fn new_with_base(base: Vec<&'static str>) -> Self {
+            Self { path: base }
+        }
+        pub fn finish(self) -> String {
+            self.path.join(".")
+        }
+        pub fn key_index(mut self) -> String {
+            self.path.push(ZkLoginEnclaveIndexedMlDsa65::KEY_INDEX_FIELD.name);
+            self.finish()
+        }
+        pub fn signature(mut self) -> String {
+            self.path.push(ZkLoginEnclaveIndexedMlDsa65::SIGNATURE_FIELD.name);
+            self.finish()
         }
     }
     impl ZkLoginInputs {
