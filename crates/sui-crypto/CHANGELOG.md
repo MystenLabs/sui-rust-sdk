@@ -30,6 +30,9 @@
   that member does not sign. A companion change in Sui adds the same rule to
   validators. Without the `secp384r1` feature they return an error for every
   committee with a secp384r1 member
+- `from_suiprivkey` now rejects a string that breaks the BIP-173 padding
+  rule (padding bits that are not zero, or more than four of them), as the
+  Sui CLI does. Before, several strings decoded to the same key
 
 # [0.5.0] - 2026-12-01
 

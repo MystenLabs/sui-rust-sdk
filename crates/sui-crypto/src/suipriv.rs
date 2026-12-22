@@ -65,7 +65,8 @@ pub(crate) fn encode(scheme: SignatureScheme, key: &[u8]) -> Result<String, Sign
 /// Decode a Bech32 `suiprivkey` string into its scheme flag and key bytes.
 ///
 /// The BIP-173 checksum is validated strictly; Bech32m-checksummed strings are
-/// rejected.
+/// rejected. The BIP-173 padding rule is validated too: the bits after the
+/// last whole byte must number at most four and must be zero.
 #[cfg(feature = "bech32")]
 pub(crate) fn decode(s: &str) -> Result<(SignatureScheme, Vec<u8>), SignatureError> {
     let parsed = bech32::primitives::decode::CheckedHrpstring::new::<bech32::Bech32>(s)
@@ -76,6 +77,12 @@ pub(crate) fn decode(s: &str) -> Result<(SignatureScheme, Vec<u8>), SignatureErr
             "expected `{HRP}` human-readable part",
         )));
     }
+
+    // `byte_iter` drops the bits after the last whole byte and does not check
+    // them. Sui rejects a string that breaks the padding rule.
+    parsed
+        .validate_segwit_padding()
+        .map_err(|e| SignatureError::from_source(format!("invalid suiprivkey string: {e}")))?;
 
     let bytes: Vec<u8> = parsed.byte_iter().collect();
     split_payload(&bytes)
@@ -96,4 +103,96 @@ pub(crate) fn decode_base64(s: &str) -> Result<(SignatureScheme, Vec<u8>), Signa
         SignatureError::from_source(format!("invalid base64 private key string: {e}"))
     })?;
     split_payload(&bytes)
+}
+
+#[cfg(all(test, feature = "bech32"))]
+mod test {
+    use super::*;
+
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    /// Encode five-bit groups as a `suiprivkey` string with a valid checksum.
+    fn encode_groups(groups: &[u8]) -> String {
+        use bech32::primitives::iter::Fe32IterExt;
+
+        groups
+            .iter()
+            .map(|&group| bech32::Fe32::try_from(group).unwrap())
+            .with_checksum::<bech32::Bech32>(&hrp())
+            .chars()
+            .collect()
+    }
+
+    /// The five-bit groups of `payload`. The padding bits of the last group are zero.
+    fn groups(payload: &[u8]) -> Vec<u8> {
+        use bech32::primitives::iter::ByteIterExt;
+
+        payload
+            .iter()
+            .copied()
+            .bytes_to_fes()
+            .map(bech32::Fe32::to_u8)
+            .collect()
+    }
+
+    /// BIP-173 requires that the bits after the last whole byte number at most four and are
+    /// zero. Sui rejects a `suiprivkey` string that breaks this rule, so each key has one
+    /// string.
+    #[test]
+    fn rejects_invalid_padding() {
+        // The payload `0x00 || [7; 32]`: 33 bytes, 53 groups and 1 padding bit.
+        let (scheme, key) =
+            decode("suiprivkey1qqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswxzszc4")
+                .unwrap();
+        assert_eq!(scheme, SignatureScheme::Ed25519);
+        assert_eq!(key, [7; 32]);
+        for s in [
+            // The padding bit is 1.
+            "suiprivkey1qqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurs0m5yh98",
+            // One more group with the value 0, and with the value 1. Six bits remain.
+            "suiprivkey1qqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswq7lpagk",
+            "suiprivkey1qqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswprf4g4y",
+        ] {
+            decode(s).unwrap_err();
+        }
+
+        // The payload `0x09 || 0x01..=0x30`: 49 bytes, 79 groups and 3 padding bits.
+        let (scheme, key) = decode("suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vqydtqn0").unwrap();
+        assert_eq!(scheme, SignatureScheme::Secp384r1);
+        assert_eq!(key, (1..=48).collect::<Vec<u8>>());
+        for s in [
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vpeml4wa",
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vzhg2rqz",
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vr277kas",
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vyt8fxu4",
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7v9k3anp8",
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vxczg90c",
+            "suiprivkey1pyqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7v895usj2",
+        ] {
+            decode(s).unwrap_err();
+        }
+    }
+
+    /// Every value of the padding bits other than zero is rejected, for each payload length
+    /// that a key has: 33 bytes, and 49 bytes for secp384r1.
+    #[test]
+    fn rejects_every_nonzero_padding_value() {
+        for (scheme, key_length, padding_bits) in [
+            (SignatureScheme::Ed25519, 32, 1),
+            (SignatureScheme::Secp384r1, 48, 3),
+        ] {
+            let key = vec![0xa5; key_length];
+            let valid = groups(&join_payload(scheme, &key));
+            assert_eq!(valid.len() * 5 - (1 + key_length) * 8, padding_bits);
+            assert_eq!(encode_groups(&valid), encode(scheme, &key).unwrap());
+            assert_eq!(decode(&encode_groups(&valid)).unwrap(), (scheme, key));
+
+            for padding in 1..(1 << padding_bits) {
+                let mut invalid = valid.clone();
+                *invalid.last_mut().unwrap() |= padding;
+                decode(&encode_groups(&invalid)).unwrap_err();
+            }
+        }
+    }
 }
