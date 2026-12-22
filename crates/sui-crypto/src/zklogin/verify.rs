@@ -1,3 +1,6 @@
+use std::cmp::Ordering::Equal;
+use std::cmp::Ordering::Greater;
+use std::cmp::Ordering::Less;
 use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::LazyLock;
@@ -14,6 +17,14 @@ use ark_bn254::G2Projective;
 use ark_ff::PrimeField;
 use ark_groth16::PreparedVerifyingKey;
 use ark_groth16::Proof;
+use ark_serialize::CanonicalDeserialize;
+use ark_serialize::CanonicalSerialize;
+use ark_snark::SNARK;
+use base64ct::Base64UrlUnpadded;
+use base64ct::Encoding;
+use itertools::Itertools;
+use sha2::Digest;
+use sha2::Sha256;
 use sui_sdk_types::Bn254FieldElement;
 use sui_sdk_types::CircomG1;
 use sui_sdk_types::CircomG2;
@@ -235,8 +246,7 @@ fn dev_verifying_key() -> VerifyingKey {
     VerifyingKey::new(PreparedVerifyingKey::from(vk))
 }
 
-/// V2 verifying key for test environments, from zklogin-circuits commit c25fb24
-/// (artifacts/dev/zkLogin.vkey), which prover-dev-v2 uses. This key is for test environments only.
+/// V2 development verifying key from `zkLogin.vkey` at `0702bf6`.
 fn dev_verifying_key_v2() -> VerifyingKey {
     const CIRCOM_ALPHA_G1: CircomG1 = build_circom_g1([
         "20491192805390485299153009773594534940189261866228447918068658471970481763042",
@@ -282,13 +292,13 @@ fn dev_verifying_key_v2() -> VerifyingKey {
 
     const CIRCOM_GAMMA_ABC_G1: [CircomG1; 2] = [
         build_circom_g1([
-            "17627844127658238866429422564138526348864921960902449121076380130485969924959",
-            "9994529086990908712739377633201714414828422800840636139475848652338901635349",
+            "2604693091120928089668503265725660484768315233480997420978812569800456259891",
+            "9707335097702507627712728353144376540022320592318742115867331717105682097097",
             "1",
         ]),
         build_circom_g1([
-            "2616972866320746088955487238328659861985765728748822076130866188759427696531",
-            "2518441996734993066674254673943771360163799177006757333557736196289195906184",
+            "10433718164938587218651880592661304784487303592249595403831730771819462482824",
+            "1715834194816720509279142787523453997023236975354296235952451750418070735468",
             "1",
         ]),
     ];
@@ -308,6 +318,30 @@ fn dev_verifying_key_v2() -> VerifyingKey {
     VerifyingKey::new(PreparedVerifyingKey::from(vk))
 }
 
+pub(super) struct V2Modulus(Vec<u8>);
+
+impl V2Modulus {
+    pub(super) fn from_jwk(jwk: &Jwk) -> Result<Self, &'static str> {
+        if jwk.kty != "RSA" || jwk.e != "AQAB" || jwk.alg != "RS256" || jwk.n.len() > 1366 {
+            return Err("invalid zkLogin V2 JWK");
+        }
+        let modulus =
+            Base64UrlUnpadded::decode_vec(&jwk.n).map_err(|_| "invalid modulus encoding")?;
+        if !(256..=1024).contains(&modulus.len())
+            || !modulus.len().is_multiple_of(4)
+            || modulus[0] & 0x80 == 0
+        {
+            return Err("invalid RSA modulus");
+        }
+
+        Ok(Self(modulus))
+    }
+
+    pub(super) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl VerifyingKey {
     fn new(inner: PreparedVerifyingKey<ark_bn254::Bn254>) -> Self {
         Self { inner }
@@ -324,24 +358,42 @@ impl VerifyingKey {
         }
     }
 
-    pub fn verify_zklogin(
+    pub fn verify_zklogin_v1(
         &self,
         jwk: &Jwk,
         inputs: &ZkLoginInputs,
         signature: &SimpleSignature,
         max_epoch: u64,
-        circuit_version: CircuitVersion,
     ) -> Result<(), SignatureError> {
-        use base64ct::Base64UrlUnpadded;
-        use base64ct::Encoding;
         // Decode modulus to bytes.
         let modulus = Base64UrlUnpadded::decode_vec(&jwk.n)
             .map_err(|e| SignatureError::from_source(e.to_string()))?;
 
         let proof = zklogin_proof_to_arkworks(inputs.proof_points())?;
-        let input_hash =
-            calculate_all_inputs_hash(inputs, signature, &modulus, max_epoch, circuit_version)?;
+        let input_hash = calculate_all_inputs_hash_v1(inputs, signature, &modulus, max_epoch)?;
 
+        self.verify_proof(&proof, &[input_hash])
+    }
+
+    /// Verify a compressed V2 proof against this verifying key.
+    pub fn verify_zklogin_v2(
+        &self,
+        modulus: &V2Modulus,
+        inputs: &sui_sdk_types::ZkLoginInputsV2,
+        ephemeral_hash: &[u8; 32],
+    ) -> Result<(), SignatureError> {
+        let input_hash = calculate_all_inputs_hash_v2(modulus, inputs, ephemeral_hash)?;
+        let bytes = inputs.compressed_proof();
+        // Checked deserialization includes subgroup validation. Require a canonical encoding too.
+        let proof = Proof::<ark_bn254::Bn254>::deserialize_compressed(bytes)
+            .map_err(|_| SignatureError::from_source("invalid compressed proof"))?;
+        let mut encoded = [0u8; 128];
+        proof
+            .serialize_compressed(&mut encoded[..])
+            .map_err(|_| SignatureError::from_source("invalid proof encoding"))?;
+        if encoded != bytes {
+            return Err(SignatureError::from_source("noncanonical proof"));
+        }
         self.verify_proof(&proof, &[input_hash])
     }
 
@@ -350,8 +402,6 @@ impl VerifyingKey {
         proof: &Proof<ark_bn254::Bn254>,
         public_inputs: &[ark_bn254::Fr],
     ) -> Result<(), SignatureError> {
-        use ark_snark::SNARK;
-
         if ark_groth16::Groth16::<ark_bn254::Bn254>::verify_with_processed_vk(
             &self.inner,
             public_inputs,
@@ -364,6 +414,38 @@ impl VerifyingKey {
             Err(SignatureError::from_source("Groth16 proof verify failed"))
         }
     }
+}
+
+pub(super) fn calculate_all_inputs_hash_v2(
+    modulus: &V2Modulus,
+    inputs: &sui_sdk_types::ZkLoginInputsV2,
+    ephemeral_hash: &[u8; 32],
+) -> Result<Fr, SignatureError> {
+    let modulus = modulus.as_bytes();
+    // Hash the original header and issuer bytes, preserving JSON whitespace and escapes.
+    let header = Base64UrlUnpadded::encode_string(inputs.header_json().as_bytes());
+    let mut transcript = Sha256::new();
+    transcript.update(ephemeral_hash);
+    transcript.update(inputs.address_seed_sha256());
+    transcript.update(inputs.max_epoch().to_be_bytes());
+    let zeros = [0u8; 1024];
+    for (bytes, width) in [
+        (inputs.ext_iss_ascii().as_bytes(), V2_MAX_EXT_ISS_LEN),
+        (header.as_bytes(), V2_MAX_HEADER_LEN_B64),
+    ] {
+        let padding = width
+            .checked_sub(bytes.len())
+            .ok_or_else(|| SignatureError::from_source("oversized V2 claim"))?;
+        transcript.update((bytes.len() as u16).to_be_bytes());
+        transcript.update(bytes);
+        transcript.update(&zeros[..padding]);
+    }
+    transcript.update(&zeros[..1024 - modulus.len()]);
+    transcript.update(modulus);
+    let mut digest = transcript.finalize();
+    digest[0] &= 0x1f;
+
+    Ok(Fr::from_be_bytes_mod_order(&digest))
 }
 
 fn zklogin_proof_to_arkworks(
@@ -414,47 +496,21 @@ fn public_key_to_frs(signature: &SimpleSignature) -> Result<(Fr, Fr), SignatureE
 pub(crate) type U8192 = bnum::BUintD8<1024>;
 
 const PACK_WIDTH: u8 = 248;
+const V1_MAX_HEADER_LEN_B64: u16 = 248;
 const V1_MAX_EXT_ISS_LEN: u16 = 165;
-const V2_MAX_EXT_ISS_LEN: u16 = 186;
+const V1_MAX_ISS_LEN_B64: u16 = 4 * (1 + V1_MAX_EXT_ISS_LEN / 3);
+const V1_MAX_RSA_BITS: u16 = 2048;
 
-/// Circuit version, which determines the layout of the `all_inputs_hash` public input.
+const V2_MAX_EXT_ISS_LEN: usize = 174;
+const V2_MAX_HEADER_LEN_B64: usize = 317;
+
+/// Circuit version, which selects the verifying key.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 pub enum CircuitVersion {
-    /// V1 circuit: the iss claim is folded in as its *base64* value and `index_mod_4` is folded
-    /// into the hash. There is no `rsa_num_bits` field.
+    /// V1 circuit: Poseidon hash over base64 `iss`, `index_mod_4`, header, and 2048-bit modulus.
     V1,
-    /// V2 circuit: the iss claim is folded in as its *decoded* extended claim, `index_mod_4` is
-    /// dropped, and the actual RSA modulus bit length (`rsa_num_bits`) is folded in instead.
+    /// V2 circuit: SHA-256 transcript over compressed inputs and up to 8192-bit modulus.
     V2,
-}
-
-/// Circuit-specific parameters, obtained via [`CircuitVersion::config`].
-struct CircuitConfig {
-    /// Maximum header length in base64.
-    max_header_len_b64: u16,
-    /// Maximum length passed to the iss hash. For [`CircuitVersion::V1`] this is the base64
-    /// length of the iss claim; for [`CircuitVersion::V2`] it is the byte length of the *decoded*
-    /// extended iss claim (the circuit's `maxExtIssLength`).
-    max_iss_len: u16,
-    /// Maximum RSA key size in bits. The modulus is padded to this size before hashing.
-    max_rsa_bits: u16,
-}
-
-impl CircuitVersion {
-    fn config(&self) -> CircuitConfig {
-        match self {
-            CircuitVersion::V1 => CircuitConfig {
-                max_header_len_b64: 248,
-                max_iss_len: 4 * (1 + V1_MAX_EXT_ISS_LEN / 3),
-                max_rsa_bits: 2048,
-            },
-            CircuitVersion::V2 => CircuitConfig {
-                max_header_len_b64: 279,
-                max_iss_len: V2_MAX_EXT_ISS_LEN,
-                max_rsa_bits: 8192,
-            },
-        }
-    }
 }
 
 /// Pads a stream of bytes and maps it to a field element
@@ -521,11 +577,6 @@ fn big_int_array_to_bits<T: ToBits>(
     integers: &[T],
     intended_size: usize,
 ) -> Result<Vec<u8>, SignatureError> {
-    use itertools::Itertools;
-    use std::cmp::Ordering::Equal;
-    use std::cmp::Ordering::Greater;
-    use std::cmp::Ordering::Less;
-
     integers
         .iter()
         .map(|integer| {
@@ -561,16 +612,14 @@ impl ToBits for U8192 {
     }
 }
 
-/// Calculate the poseidon hash from selected fields from inputs, along with the ephemeral pubkey.
-pub fn calculate_all_inputs_hash(
+/// Calculate the V1 circuit's single public input using Poseidon.
+pub fn calculate_all_inputs_hash_v1(
     inputs: &ZkLoginInputs,
     signature: &SimpleSignature,
     modulus: &[u8],
     max_epoch: u64,
-    version: CircuitVersion,
 ) -> Result<Fr, SignatureError> {
-    let config = version.config();
-    if inputs.header_base64().len() > config.max_header_len_b64 as usize {
+    if inputs.header_base64().len() > V1_MAX_HEADER_LEN_B64 as usize {
         return Err(SignatureError::from_source("header too long"));
     }
 
@@ -578,54 +627,28 @@ pub fn calculate_all_inputs_hash(
 
     let address_seed = bn254_to_fr(inputs.address_seed());
     let max_epoch_f = Fr::from_be_bytes_mod_order(U256::from(max_epoch).to_be().digits());
-    let header_f = hash_ascii_str_to_field(inputs.header_base64(), config.max_header_len_b64)?;
-    let modulus_f = modulus_to_field(modulus, config.max_rsa_bits)?;
+    let index_mod_4_f = Fr::from_be_bytes_mod_order(
+        U256::from(inputs.iss_base64_details().index_mod_4)
+            .to_be()
+            .digits(),
+    );
+    let iss_base64_f =
+        hash_ascii_str_to_field(&inputs.iss_base64_details().value, V1_MAX_ISS_LEN_B64)?;
+    let header_f = hash_ascii_str_to_field(inputs.header_base64(), V1_MAX_HEADER_LEN_B64)?;
+    let modulus_f = modulus_to_field(modulus, V1_MAX_RSA_BITS)?;
 
-    match version {
-        CircuitVersion::V1 => {
-            let index_mod_4_f = Fr::from_be_bytes_mod_order(
-                U256::from(inputs.iss_base64_details().index_mod_4)
-                    .to_be()
-                    .digits(),
-            );
-            let iss_base64_f =
-                hash_ascii_str_to_field(&inputs.iss_base64_details().value, config.max_iss_len)?;
-
-            POSEIDON
-                .hash(&[
-                    first,
-                    second,
-                    address_seed,
-                    max_epoch_f,
-                    iss_base64_f,
-                    index_mod_4_f,
-                    header_f,
-                    modulus_f,
-                ])
-                .map_err(SignatureError::from_source)
-        }
-        CircuitVersion::V2 => {
-            let iss_details = inputs.iss_base64_details();
-            let ext_iss = iss_details
-                .decoded_extended_claim()
-                .map_err(SignatureError::from_source)?;
-            let iss_f = hash_ascii_str_to_field(&ext_iss, config.max_iss_len)?;
-            let rsa_num_bits_f = Fr::from(rsa_num_bits(modulus));
-
-            POSEIDON
-                .hash(&[
-                    first,
-                    second,
-                    address_seed,
-                    max_epoch_f,
-                    iss_f,
-                    header_f,
-                    modulus_f,
-                    rsa_num_bits_f,
-                ])
-                .map_err(SignatureError::from_source)
-        }
-    }
+    POSEIDON
+        .hash(&[
+            first,
+            second,
+            address_seed,
+            max_epoch_f,
+            iss_base64_f,
+            index_mod_4_f,
+            header_f,
+            modulus_f,
+        ])
+        .map_err(SignatureError::from_source)
 }
 
 /// Cache of modulus hashes, keyed by the modulus bytes and the bit size it is padded to.
@@ -665,18 +688,6 @@ fn modulus_to_field(modulus: &[u8], max_rsa_bits: u16) -> Result<Fr, SignatureEr
         cache.insert((modulus.to_vec(), max_rsa_bits), f);
     }
     Ok(f)
-}
-
-/// Number of significant bits in the big-endian `modulus` (0 for an all-zero modulus).
-///
-/// Equivalent to fastcrypto's `BigUint::from_bytes_be(modulus).bits()`, computed directly on
-/// the byte slice to avoid a num-bigint dependency.
-fn rsa_num_bits(modulus: &[u8]) -> u64 {
-    let mut iter = modulus.iter().skip_while(|b| **b == 0);
-    match iter.next() {
-        Some(first) => (u8::BITS - first.leading_zeros()) as u64 + iter.count() as u64 * 8,
-        None => 0,
-    }
 }
 
 /// Calculate the Sui address based on address seed and address params.
@@ -782,7 +793,7 @@ mod test {
         };
 
         VerifyingKey::new_mainnet()
-            .verify_zklogin(&jwk, &zklogin_inputs, &signature, 10, CircuitVersion::V1)
+            .verify_zklogin_v1(&jwk, &zklogin_inputs, &signature, 10)
             .unwrap();
     }
 
