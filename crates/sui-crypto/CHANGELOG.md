@@ -20,6 +20,11 @@
   `0x03`), as Sui validators do. Before, they also took the compact encoding
   (tag `0x05`), so secp256r1, secp256k1 and passkey verification accepted a
   second 33-byte encoding of a key
+- `MultisigVerifier` now rejects a multisig in the legacy format when a
+  member key is not a valid public key, also when that member does not sign.
+  Sui validators decode every member key of that format. Verification of a
+  legacy multisig now returns an error when the feature for the scheme of a
+  member is not enabled
 
 # [0.5.0] - 2026-12-01
 
