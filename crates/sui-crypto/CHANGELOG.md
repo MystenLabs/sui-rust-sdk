@@ -15,6 +15,11 @@
   verification now reject a high `s`, as Sui validators do. Before, about
   half of the signatures from `Secp256r1PrivateKey` had a high `s`, which
   validators reject, and verification accepted such signatures
+- `Secp256r1VerifyingKey::new` and `Secp256k1VerifyingKey::new` now return
+  an error for a public key that is not SEC1 compressed (tag `0x02` or
+  `0x03`), as Sui validators do. Before, they also took the compact encoding
+  (tag `0x05`), so secp256r1, secp256k1 and passkey verification accepted a
+  second 33-byte encoding of a key
 
 # [0.5.0] - 2026-12-01
 

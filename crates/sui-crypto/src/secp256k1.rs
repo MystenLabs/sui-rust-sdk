@@ -198,8 +198,19 @@ impl Signer<UserSignature> for Secp256k1PrivateKey {
 pub struct Secp256k1VerifyingKey(VerifyingKey);
 
 impl Secp256k1VerifyingKey {
+    /// Parse a public key.
+    ///
+    /// Returns an error unless the bytes are the SEC1 compressed encoding of a point on the
+    /// curve: a `0x02` or `0x03` tag and an x-coordinate below the field modulus. The `k256`
+    /// decoder also takes the compact encoding (tag `0x05`), which Sui rejects.
     pub fn new(public_key: &Secp256k1PublicKey) -> Result<Self, SignatureError> {
-        VerifyingKey::try_from(public_key.inner().as_ref()).map(Self)
+        let bytes = public_key.inner();
+        if !matches!(bytes[0], 0x02 | 0x03) {
+            return Err(SignatureError::from_source(
+                "secp256k1 public key is not SEC1 compressed",
+            ));
+        }
+        VerifyingKey::from_sec1_bytes(bytes).map(Self)
     }
 
     pub fn public_key(&self) -> Secp256k1PublicKey {
@@ -375,5 +386,80 @@ mod test {
         let external_sig = "AVFAWGjuD8+xUoc6jMC0lKqMtT+4ukln7vz+8Nuv+EbYKl47jwzOWn39maDsqu81kezLPgLzz6o/AfSE0M9+jVwClcrtiuyUggEt/6CEZi8+JQ+NS9TmOhPBZV2X1KjhGCw=";
         let b64 = sig.to_base64();
         assert_eq!(external_sig, b64);
+    }
+
+    fn base64(s: &str) -> Vec<u8> {
+        use base64ct::Encoding;
+        base64ct::Base64::decode_vec(s).unwrap()
+    }
+
+    /// Sui accepts a secp256k1 public key only in the SEC1 compressed encoding. The `k256`
+    /// decoder also takes the compact encoding (tag `0x05`), which would give a point a second
+    /// 33-byte encoding and a second address.
+    #[test]
+    fn rejects_public_keys_that_are_not_compressed() {
+        use sui_sdk_types::MultisigAggregatedSignature;
+        use sui_sdk_types::MultisigCommittee;
+        use sui_sdk_types::MultisigMember;
+        use sui_sdk_types::MultisigMemberPublicKey;
+        use sui_sdk_types::MultisigMemberSignature;
+
+        const TAG: usize = 1 + Secp256k1Signature::LENGTH;
+
+        // A personal message signature that verifies under the point that the compact key
+        // decodes to. Sui rejects it.
+        let message =
+            PersonalMessage(base64("xCa20BIoh2y/QNJKieqe5BajJeL5wnx+xeCvH2WkjGw=").into());
+        let mut bytes = base64(
+            "AXWyLWG9F/EDnV2vYrN6vaZkQwHlZfY80eqPVOMIVaH6LWKDMUqtdpoQNUbJnYpmXHHDK7w/V8PRgXD+xKghZfUFDLh8a/vm9W2hz0WyX8FcpE+IAjOI6f0N4Nmm0+7+SGc=",
+        );
+        assert_eq!(bytes[TAG], 0x05);
+        let compact = UserSignature::from_bytes(&bytes).unwrap();
+        Secp256k1Verifier::new()
+            .verify_personal_message(&message, &compact)
+            .unwrap_err();
+        crate::simple::SimpleVerifier
+            .verify_personal_message(&message, &compact)
+            .unwrap_err();
+        crate::multisig::UserSignatureVerifier::new()
+            .verify_personal_message(&message, &compact)
+            .unwrap_err();
+
+        // The same key and signature as the only member of a multisig.
+        let UserSignature::Simple(SimpleSignature::Secp256k1 {
+            signature,
+            public_key,
+        }) = compact
+        else {
+            panic!("not a secp256k1 signature");
+        };
+        let committee = MultisigCommittee::new(
+            vec![MultisigMember::new(
+                MultisigMemberPublicKey::Secp256k1(public_key),
+                1,
+            )],
+            1,
+        );
+        let multisig = UserSignature::Multisig(MultisigAggregatedSignature::new(
+            committee,
+            vec![MultisigMemberSignature::Secp256k1(signature)],
+            0b1,
+        ));
+        crate::multisig::UserSignatureVerifier::new()
+            .verify_personal_message(&message, &multisig)
+            .unwrap_err();
+
+        // The compressed encoding of the same point verifies.
+        bytes[TAG] = 0x02;
+        let compressed = UserSignature::from_bytes(&bytes).unwrap();
+        Secp256k1Verifier::new()
+            .verify_personal_message(&message, &compressed)
+            .unwrap();
+
+        let mut key = *public_key.inner();
+        for tag in [0x00, 0x04, 0x05, 0x06, 0x07] {
+            key[0] = tag;
+            Secp256k1VerifyingKey::new(&Secp256k1PublicKey::new(key)).unwrap_err();
+        }
     }
 }

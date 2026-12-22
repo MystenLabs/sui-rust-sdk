@@ -129,4 +129,64 @@ mod test {
             .verify_transaction(&transaction, &UserSignature::Passkey(authenticator))
             .unwrap_err();
     }
+
+    /// Sui accepts a passkey public key only in the SEC1 compressed encoding.
+    #[test]
+    fn rejects_compact_public_key() {
+        use crate::secp256r1::Secp256r1PrivateKey;
+        use sha2::Digest;
+        use signature::Signer;
+        use sui_sdk_types::PersonalMessage;
+        use sui_sdk_types::Secp256r1PublicKey;
+        use sui_sdk_types::Secp256r1Signature;
+
+        let message = PersonalMessage(b"hello".as_slice().into());
+        let challenge = <base64ct::Base64UrlUnpadded as base64ct::Encoding>::encode_string(
+            &message.signing_digest(),
+        );
+        let client_data_json = format!(
+            r#"{{"type":"webauthn.get","challenge":"{challenge}","origin":"http://localhost:5173","crossOrigin":false}}"#
+        );
+        let authenticator_data = vec![0; 37];
+        let mut signed = authenticator_data.clone();
+        signed.extend_from_slice(&sha2::Sha256::digest(client_data_json.as_bytes()));
+
+        let mut same_point = 0;
+        for seed in 1..=8 {
+            let signer = Secp256r1PrivateKey::new([seed; Secp256r1PrivateKey::LENGTH]);
+            let signature: Secp256r1Signature = signer.try_sign(&signed).unwrap();
+            let passkey = |public_key| {
+                UserSignature::Passkey(
+                    PasskeyAuthenticator::new(
+                        authenticator_data.clone(),
+                        client_data_json.clone(),
+                        SimpleSignature::Secp256r1 {
+                            signature,
+                            public_key,
+                        },
+                    )
+                    .unwrap(),
+                )
+            };
+
+            let compressed = signer.public_key();
+            PasskeyVerifier::new()
+                .verify_personal_message(&message, &passkey(compressed))
+                .unwrap();
+
+            // The compact encoding names the point with the smaller y-coordinate. For about half
+            // of the keys that is the signer's point, and then only the tag differs.
+            let mut compact = *compressed.inner();
+            compact[0] = 0x05;
+            if p256::PublicKey::from_sec1_bytes(&compact).unwrap()
+                == p256::PublicKey::from_sec1_bytes(compressed.inner()).unwrap()
+            {
+                same_point += 1;
+            }
+            PasskeyVerifier::new()
+                .verify_personal_message(&message, &passkey(Secp256r1PublicKey::new(compact)))
+                .unwrap_err();
+        }
+        assert!(same_point > 0);
+    }
 }
