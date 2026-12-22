@@ -128,6 +128,35 @@ impl MultisigVerifier {
     }
 }
 
+/// Check the member keys that Sui decodes for every member of a committee, including a member
+/// that does not sign.
+///
+/// Sui rejects a multisig whose committee has a secp384r1 member with bytes that are not a
+/// secp384r1 public key. For an Ed25519, secp256k1 or secp256r1 member, Sui decodes the key only
+/// when the member signs or when the multisig is in the legacy format.
+fn verify_member_public_keys(committee: &MultisigCommittee) -> Result<(), SignatureError> {
+    committee
+        .members()
+        .iter()
+        .try_for_each(|member| match member.public_key() {
+            #[cfg(feature = "secp384r1")]
+            MultisigMemberPublicKey::Secp384r1(public_key) => {
+                crate::secp384r1::Secp384r1VerifyingKey::new(public_key)
+                    .map(|_| ())
+                    .map_err(|_| {
+                        SignatureError::from_source(
+                            "invalid secp384r1 member public key in multisig",
+                        )
+                    })
+            }
+            #[cfg(not(feature = "secp384r1"))]
+            MultisigMemberPublicKey::Secp384r1(_) => Err(SignatureError::from_source(
+                "support for secp384r1 is not enabled",
+            )),
+            _ => Ok(()),
+        })
+}
+
 /// Check a member key of a multisig in the legacy format.
 ///
 /// Sui decodes every member key when it parses a multisig in the legacy format. A key that does
@@ -200,6 +229,8 @@ impl Verifier<MultisigAggregatedSignature> for MultisigVerifier {
         if !signature.committee().is_valid() {
             return Err(SignatureError::from_source("invalid MultisigCommittee"));
         }
+
+        verify_member_public_keys(signature.committee())?;
 
         if signature.legacy_bitmap().is_some() {
             for member in signature.committee().members() {
@@ -390,8 +421,14 @@ impl MultisigAggregator {
         &mut self.verifier
     }
 
+    /// Verify `signature` and add it to the set of member signatures.
+    ///
+    /// Returns an error if the committee has a secp384r1 member with bytes that are not a
+    /// secp384r1 public key, because Sui rejects every multisig of such a committee.
     pub fn add_signature(&mut self, signature: UserSignature) -> Result<(), SignatureError> {
         use std::collections::btree_map::Entry;
+
+        verify_member_public_keys(&self.committee)?;
 
         let (public_key, signature) = multisig_pubkey_and_signature_from_user_signature(signature)?;
         let member_idx = self
@@ -424,7 +461,13 @@ impl MultisigAggregator {
         Ok(())
     }
 
+    /// Build the multisig from the signatures added so far.
+    ///
+    /// Returns an error if the weight of the signers is below the threshold, or if the committee
+    /// has a secp384r1 member with bytes that are not a secp384r1 public key.
     pub fn finish(&self) -> Result<MultisigAggregatedSignature, SignatureError> {
+        verify_member_public_keys(&self.committee)?;
+
         if self.signed_weight < self.committee.threshold() {
             return Err(SignatureError::from_source(
                 "insufficient signature weight to reach threshold",
@@ -758,5 +801,71 @@ mod test {
             err.to_string(),
             "signature error: member is not representable in legacy multisig"
         );
+    }
+
+    /// Sui rejects a multisig whose committee has a secp384r1 member with bytes that are not a
+    /// secp384r1 public key, also when that member does not sign.
+    #[test]
+    fn rejects_invalid_secp384r1_member_keys() {
+        use crate::secp384r1::Secp384r1PrivateKey;
+        use sui_sdk_types::Secp384r1PublicKey;
+
+        const ERROR: &str = "signature error: invalid secp384r1 member public key in multisig";
+
+        let secp384r1 = |tag, x: [u8; 48]| {
+            let mut bytes = [tag; Secp384r1PublicKey::LENGTH];
+            bytes[1..].copy_from_slice(&x);
+            MultisigMemberPublicKey::Secp384r1(Secp384r1PublicKey::new(bytes))
+        };
+        let key = Secp384r1PrivateKey::new([5; Secp384r1PrivateKey::LENGTH]).public_key();
+        let tag = key.inner()[0];
+        let x: [u8; 48] = key.inner()[1..].try_into().unwrap();
+        // The big-endian encoding of the x-coordinate 1.
+        let mut x_one = [0; 48];
+        x_one[47] = 1;
+        // The field modulus p = 2^384 - 2^128 - 2^96 + 2^32 - 1, big-endian.
+        let mut p = [0xff; 48];
+        p[31] = 0xfe;
+        p[36..44].fill(0);
+
+        let signer = Ed25519PrivateKey::new([1; Ed25519PrivateKey::LENGTH]);
+        let signature = signer.sign_personal_message(&message()).unwrap();
+        let aggregator = |idle: &MultisigMemberPublicKey| {
+            let multisig = multisig_with_idle_member(idle.clone());
+            MultisigAggregator::new_with_message(multisig.committee().clone(), &message())
+        };
+
+        for idle in [
+            secp384r1(tag, x),
+            // The other point with the same x-coordinate.
+            secp384r1(tag ^ 1, x),
+            secp384r1(0x02, [0; 48]),
+        ] {
+            verify(multisig_with_idle_member(idle.clone())).unwrap();
+
+            let mut aggregator = aggregator(&idle);
+            aggregator.add_signature(signature.clone()).unwrap();
+            verify(aggregator.finish().unwrap()).unwrap();
+        }
+
+        for idle in [
+            // No point on secp384r1 has x = 1.
+            secp384r1(0x02, x_one),
+            // The x-coordinate 0 is on the curve, and p is another encoding of 0 modulo p.
+            secp384r1(0x02, p),
+            secp384r1(0x00, x),
+            secp384r1(0x04, x),
+            secp384r1(0x05, x),
+            secp384r1(0x00, [0; 48]),
+        ] {
+            let err = verify(multisig_with_idle_member(idle.clone())).unwrap_err();
+            assert_eq!(err.to_string(), ERROR, "{idle:?}");
+
+            let mut aggregator = aggregator(&idle);
+            let err = aggregator.add_signature(signature.clone()).unwrap_err();
+            assert_eq!(err.to_string(), ERROR, "{idle:?}");
+            let err = aggregator.finish().unwrap_err();
+            assert_eq!(err.to_string(), ERROR, "{idle:?}");
+        }
     }
 }

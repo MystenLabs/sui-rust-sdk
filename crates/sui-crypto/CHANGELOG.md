@@ -25,6 +25,11 @@
   Sui validators decode every member key of that format. Verification of a
   legacy multisig now returns an error when the feature for the scheme of a
   member is not enabled
+- `MultisigVerifier` and `MultisigAggregator` now reject a committee with a
+  secp384r1 member whose bytes are not a secp384r1 public key, also when
+  that member does not sign. A companion change in Sui adds the same rule to
+  validators. Without the `secp384r1` feature they return an error for every
+  committee with a secp384r1 member
 
 # [0.5.0] - 2026-12-01
 
