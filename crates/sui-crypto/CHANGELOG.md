@@ -10,6 +10,12 @@
   `s`, and verification rejects a high `s` and any public key that is not
   SEC1 compressed. PEM and DER encoding are not supported for secp384r1
 
+## Fixed
+- secp256r1 signing now returns a low `s`, and secp256r1 and passkey
+  verification now reject a high `s`, as Sui validators do. Before, about
+  half of the signatures from `Secp256r1PrivateKey` had a high `s`, which
+  validators reject, and verification accepted such signatures
+
 # [0.5.0] - 2026-12-01
 
 ## Added

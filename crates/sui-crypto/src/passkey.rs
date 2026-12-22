@@ -70,8 +70,7 @@ mod test {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    #[test]
-    fn transaction_signing_fixture() {
+    fn fixture() -> (Transaction, UserSignature) {
         let transaction = "AAAAACdZawPnpJRjmVcwDu6xrIumtq5NLO+6GHbs0iGdCoD7AQ0T0TolicYERdSvyCRjSSduDZLbSpBsZBoib+lF48EBcgAAAAAAAAAgpQr/Mudl9BdzyBdkbqTlqBw4/aJ21kAD/jpJKa05im4nWWsD56SUY5lXMA7usayLprauTSzvuhh27NIhnQqA++gDAAAAAAAAgIQeAAAAAAAA";
         let signature = "BiVJlg3liA6MaHQ0Fw9kdmBbj+SuuaKGMseZXPO6gx2XYx0AAAAAhgF7InR5cGUiOiJ3ZWJhdXRobi5nZXQiLCJjaGFsbGVuZ2UiOiJXellBZmVvbHcweU15bEFheDRvbzNjVC1rdEVaM0xmenZXcURqakxKZVRvIiwib3JpZ2luIjoiaHR0cDovL2xvY2FsaG9zdDo1MTczIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfWICfOgpQ38QYao9Gj0/bqmWYNkuxvbuN3lz4uzFcXeVMEVivX41eC9H+tk+UnvUvKzThtf+uMLFzerU0zZLi8le4QJJsAUcyjsP/1UPAesax8UOC14M62FjAqtqaR46wR7jCg==";
 
@@ -81,10 +80,53 @@ mod test {
             bcs::from_bytes(&bytes).unwrap()
         };
         let signature = UserSignature::from_base64(signature).unwrap();
+        (transaction, signature)
+    }
+
+    #[test]
+    fn transaction_signing_fixture() {
+        let (transaction, signature) = fixture();
 
         let verifier = PasskeyVerifier::default();
         verifier
             .verify_transaction(&transaction, &signature)
             .unwrap();
+    }
+
+    /// Sui rejects a passkey signature with a high `s`.
+    #[test]
+    fn rejects_high_s() {
+        use p256::elliptic_curve::scalar::IsHigh;
+        use sui_sdk_types::Secp256r1Signature;
+
+        let (transaction, signature) = fixture();
+        let UserSignature::Passkey(authenticator) = signature else {
+            panic!("not a passkey authenticator");
+        };
+        let SimpleSignature::Secp256r1 {
+            signature,
+            public_key,
+        } = authenticator.signature()
+        else {
+            panic!("not a secp256r1 signature");
+        };
+
+        let low_s = p256::ecdsa::Signature::from_bytes(signature.inner().into()).unwrap();
+        assert!(!bool::from(low_s.s().is_high()));
+        let high_s = p256::ecdsa::Signature::from_scalars(low_s.r(), -*low_s.s()).unwrap();
+        assert!(bool::from(high_s.s().is_high()));
+
+        let authenticator = PasskeyAuthenticator::new(
+            authenticator.authenticator_data().to_vec(),
+            authenticator.client_data_json().to_owned(),
+            SimpleSignature::Secp256r1 {
+                signature: Secp256r1Signature::new(high_s.to_bytes().into()),
+                public_key,
+            },
+        )
+        .unwrap();
+        PasskeyVerifier::new()
+            .verify_transaction(&transaction, &UserSignature::Passkey(authenticator))
+            .unwrap_err();
     }
 }
