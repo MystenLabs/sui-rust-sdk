@@ -1,5 +1,20 @@
 # Unreleased
 
+## Breaking
+
+- converting a `MultisigMemberPublicKey` or `MultisigMemberSignature`
+  message to sui-sdk-types now fails when `scheme` is unset or is not a
+  value of `SignatureScheme`. Before, such a member converted as an Ed25519
+  member, because the `scheme()` getter returns `ED25519` in both cases. A
+  client that omits the scheme of an Ed25519 member must now set it. The
+  messages that this crate builds set it
+- converting a `UserSignature` message to sui-sdk-types now fails when
+  `scheme` is set and is not the scheme of the signature, and when `bcs` is
+  set and the `signature` oneof holds another kind of signature. Before,
+  `scheme` was not checked, and the oneof was not read when `bcs` was set.
+  The oneof is still not converted when `bcs` is set, because a server may
+  fill only the fields that a read mask selects
+
 ## Added
 
 - add `SignatureScheme.SECP384R1` (9) and convert secp384r1 signatures and

@@ -670,7 +670,15 @@ impl TryFrom<&MultisigMemberPublicKey> for sui_sdk_types::MultisigMemberPublicKe
         use sui_sdk_types::Secp256k1PublicKey;
         use sui_sdk_types::Secp256r1PublicKey;
 
-        match value.scheme() {
+        // The `scheme()` getter returns `ED25519` for a scheme that is unset
+        // or is not a value of the enum, so read the field.
+        let scheme = value
+            .scheme
+            .ok_or_else(|| TryFromProtoError::missing("scheme"))?
+            .pipe(SignatureScheme::try_from)
+            .map_err(|e| TryFromProtoError::invalid(MultisigMemberPublicKey::SCHEME_FIELD, e))?;
+
+        match scheme {
             SignatureScheme::Ed25519 => Self::Ed25519(
                 Ed25519PublicKey::from_bytes(value.public_key()).map_err(|e| {
                     TryFromProtoError::invalid(MultisigMemberPublicKey::PUBLIC_KEY_FIELD, e)
@@ -838,7 +846,15 @@ impl TryFrom<&MultisigMemberSignature> for sui_sdk_types::MultisigMemberSignatur
         use sui_sdk_types::Secp256k1Signature;
         use sui_sdk_types::Secp256r1Signature;
 
-        match value.scheme() {
+        // The `scheme()` getter returns `ED25519` for a scheme that is unset
+        // or is not a value of the enum, so read the field.
+        let scheme = value
+            .scheme
+            .ok_or_else(|| TryFromProtoError::missing("scheme"))?
+            .pipe(SignatureScheme::try_from)
+            .map_err(|e| TryFromProtoError::invalid(MultisigMemberSignature::SCHEME_FIELD, e))?;
+
+        match scheme {
             SignatureScheme::Ed25519 => Self::Ed25519(
                 Ed25519Signature::from_bytes(value.signature()).map_err(|e| {
                     TryFromProtoError::invalid(MultisigMemberSignature::SIGNATURE_FIELD, e)
@@ -1026,38 +1042,68 @@ impl Merge<&UserSignature> for UserSignature {
 impl TryFrom<&UserSignature> for sui_sdk_types::UserSignature {
     type Error = TryFromProtoError;
 
+    /// Convert the `bcs` field when it is set, and the `signature` oneof
+    /// otherwise.
+    ///
+    /// When `bcs` is set, the oneof is not converted, because a server may
+    /// fill only the fields that a read mask selects. The oneof must still
+    /// hold the same kind of signature as `bcs`. `scheme` is required when
+    /// `bcs` is unset, and when it is set it must be the scheme of the
+    /// signature.
     fn try_from(value: &UserSignature) -> Result<Self, Self::Error> {
         use user_signature::Signature;
 
-        if let Some(bcs) = &value.bcs {
-            if let Ok(sig) = Self::from_bytes(bcs.value()) {
-                return Ok(sig);
-            } else {
-                return bcs
-                    .deserialize()
-                    .map_err(|e| TryFromProtoError::invalid(UserSignature::BCS_FIELD, e));
-            }
-        }
+        let signature = if let Some(bcs) = &value.bcs {
+            let signature = Self::from_bytes(bcs.value())
+                .or_else(|_| bcs.deserialize())
+                .map_err(|e| TryFromProtoError::invalid(UserSignature::BCS_FIELD, e))?;
 
-        let _scheme = value
-            .scheme
-            .ok_or_else(|| TryFromProtoError::missing("scheme"))?
-            .pipe(SignatureScheme::try_from)
-            .map_err(|e| TryFromProtoError::invalid(UserSignature::SCHEME_FIELD, e));
-
-        match &value.signature {
-            Some(Signature::Simple(simple)) => Self::Simple(simple.try_into()?),
-            Some(Signature::Multisig(multisig)) => Self::Multisig(multisig.try_into()?),
-            Some(Signature::Zklogin(zklogin)) => Self::ZkLogin(Box::new(zklogin.try_into()?)),
-            Some(Signature::Passkey(passkey)) => Self::Passkey(passkey.try_into()?),
-            None => {
+            let is_same_kind = matches!(
+                (&signature, &value.signature),
+                (_, None)
+                    | (Self::Simple(_), Some(Signature::Simple(_)))
+                    | (Self::Multisig(_), Some(Signature::Multisig(_)))
+                    | (Self::ZkLogin(_), Some(Signature::Zklogin(_)))
+                    | (Self::Passkey(_), Some(Signature::Passkey(_)))
+            );
+            if !is_same_kind {
                 return Err(TryFromProtoError::invalid(
                     "signature",
-                    "invalid or unknown signature scheme",
+                    "signature does not match bcs",
                 ));
             }
+
+            signature
+        } else {
+            if value.scheme.is_none() {
+                return Err(TryFromProtoError::missing("scheme"));
+            }
+
+            match &value.signature {
+                Some(Signature::Simple(simple)) => Self::Simple(simple.try_into()?),
+                Some(Signature::Multisig(multisig)) => Self::Multisig(multisig.try_into()?),
+                Some(Signature::Zklogin(zklogin)) => Self::ZkLogin(Box::new(zklogin.try_into()?)),
+                Some(Signature::Passkey(passkey)) => Self::Passkey(passkey.try_into()?),
+                None => {
+                    return Err(TryFromProtoError::invalid(
+                        "signature",
+                        "invalid or unknown signature scheme",
+                    ));
+                }
+            }
+        };
+
+        if value
+            .scheme
+            .is_some_and(|scheme| scheme != i32::from(signature.scheme().to_u8()))
+        {
+            return Err(TryFromProtoError::invalid(
+                UserSignature::SCHEME_FIELD,
+                "scheme does not match the signature",
+            ));
         }
-        .pipe(Ok)
+
+        Ok(signature)
     }
 }
 
@@ -1170,6 +1216,290 @@ mod tests {
         let bytes = signature.to_bytes();
         assert_eq!(
             sui_sdk_types::UserSignature::from_bytes(&bytes).unwrap(),
+            signature
+        );
+    }
+
+    /// The field and the reason of a conversion error.
+    fn violation<T: std::fmt::Debug>(result: Result<T, TryFromProtoError>) -> (String, String) {
+        let err = result.unwrap_err();
+        let violation = err.field_violation();
+        (violation.field.clone(), violation.reason.clone())
+    }
+
+    fn missing(field: &str) -> (String, String) {
+        (field.to_owned(), "FIELD_MISSING".to_owned())
+    }
+
+    fn invalid(field: &str) -> (String, String) {
+        (field.to_owned(), "FIELD_INVALID".to_owned())
+    }
+
+    fn ed25519_signature(byte: u8) -> sui_sdk_types::UserSignature {
+        sui_sdk_types::UserSignature::Simple(sui_sdk_types::SimpleSignature::Ed25519 {
+            signature: sui_sdk_types::Ed25519Signature::new([byte; 64]),
+            public_key: sui_sdk_types::Ed25519PublicKey::new([byte; 32]),
+        })
+    }
+
+    // Regression test: a member whose `scheme` was unset or was not a value
+    // of the enum used to convert as an Ed25519 member, because the prost
+    // getter returns the default value in both cases.
+    #[test]
+    fn member_scheme_must_be_set_and_known() {
+        let mut public_key = MultisigMemberPublicKey {
+            public_key: Some(vec![1; 32].into()),
+            ..Default::default()
+        };
+        let mut signature = MultisigMemberSignature {
+            signature: Some(vec![2; 64].into()),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            violation(sui_sdk_types::MultisigMemberPublicKey::try_from(
+                &public_key
+            )),
+            missing("scheme")
+        );
+        assert_eq!(
+            violation(sui_sdk_types::MultisigMemberSignature::try_from(&signature)),
+            missing("scheme")
+        );
+
+        for scheme in [8, 10, 42, -1] {
+            public_key.scheme = Some(scheme);
+            assert_eq!(
+                violation(sui_sdk_types::MultisigMemberPublicKey::try_from(
+                    &public_key
+                )),
+                invalid("scheme")
+            );
+            signature.scheme = Some(scheme);
+            assert_eq!(
+                violation(sui_sdk_types::MultisigMemberSignature::try_from(&signature)),
+                invalid("scheme")
+            );
+        }
+
+        public_key.scheme = Some(SignatureScheme::Ed25519.into());
+        assert_eq!(
+            sui_sdk_types::MultisigMemberPublicKey::try_from(&public_key).unwrap(),
+            sui_sdk_types::MultisigMemberPublicKey::Ed25519(sui_sdk_types::Ed25519PublicKey::new(
+                [1; 32]
+            ))
+        );
+        signature.scheme = Some(SignatureScheme::Ed25519.into());
+        assert_eq!(
+            sui_sdk_types::MultisigMemberSignature::try_from(&signature).unwrap(),
+            sui_sdk_types::MultisigMemberSignature::Ed25519(sui_sdk_types::Ed25519Signature::new(
+                [2; 64]
+            ))
+        );
+    }
+
+    // Regression test: `UserSignature.scheme` used to be ignored, so a
+    // message with any scheme value converted to the signature of its other
+    // fields.
+    #[test]
+    fn user_signature_scheme_must_match_signature() {
+        let signature =
+            sui_sdk_types::UserSignature::Simple(sui_sdk_types::SimpleSignature::Secp384r1 {
+                signature: sui_sdk_types::Secp384r1Signature::new([4; 96]),
+                public_key: sui_sdk_types::Secp384r1PublicKey::new([3; 49]),
+            });
+        let proto = UserSignature::from(signature.clone());
+        assert!(proto.bcs.is_some());
+        assert_eq!(proto.scheme, Some(9));
+
+        for bcs in [proto.bcs.clone(), None] {
+            let mut proto = UserSignature {
+                bcs,
+                ..proto.clone()
+            };
+            assert_eq!(
+                sui_sdk_types::UserSignature::try_from(&proto).unwrap(),
+                signature
+            );
+
+            for scheme in [0, 3, 8, 42, -1] {
+                proto.scheme = Some(scheme);
+                assert_eq!(
+                    violation(sui_sdk_types::UserSignature::try_from(&proto)),
+                    invalid("scheme")
+                );
+            }
+        }
+
+        // `scheme` is required only when `bcs` is unset.
+        let mut proto = UserSignature {
+            scheme: None,
+            ..proto
+        };
+        assert_eq!(
+            sui_sdk_types::UserSignature::try_from(&proto).unwrap(),
+            signature
+        );
+        proto.bcs = None;
+        assert_eq!(
+            violation(sui_sdk_types::UserSignature::try_from(&proto)),
+            missing("scheme")
+        );
+    }
+
+    // Regression test: when `bcs` was set, the `signature` oneof was not
+    // read, so a message could hold a signature of one kind in `bcs` and a
+    // signature of another kind in the oneof.
+    #[test]
+    fn user_signature_fields_must_have_the_kind_of_bcs() {
+        let simple = ed25519_signature(1);
+        let multisig = sui_sdk_types::UserSignature::Multisig(
+            sui_sdk_types::MultisigAggregatedSignature::new(
+                sui_sdk_types::MultisigCommittee::new(
+                    vec![sui_sdk_types::MultisigMember::new(
+                        sui_sdk_types::MultisigMemberPublicKey::Ed25519(
+                            sui_sdk_types::Ed25519PublicKey::new([1; 32]),
+                        ),
+                        1,
+                    )],
+                    1,
+                ),
+                vec![sui_sdk_types::MultisigMemberSignature::Ed25519(
+                    sui_sdk_types::Ed25519Signature::new([1; 64]),
+                )],
+                0b1,
+            ),
+        );
+        let simple_proto = UserSignature::from(simple.clone());
+        let multisig_proto = UserSignature::from(multisig.clone());
+
+        for (bcs, fields) in [
+            (&simple_proto, &multisig_proto),
+            (&multisig_proto, &simple_proto),
+        ] {
+            let mixed = UserSignature {
+                signature: fields.signature.clone(),
+                ..bcs.clone()
+            };
+            assert_eq!(
+                violation(sui_sdk_types::UserSignature::try_from(&mixed)),
+                invalid("signature")
+            );
+        }
+
+        // Each form converts without the other one.
+        for (proto, signature) in [(&simple_proto, &simple), (&multisig_proto, &multisig)] {
+            assert_eq!(
+                &sui_sdk_types::UserSignature::try_from(proto).unwrap(),
+                signature
+            );
+            let bcs_only = UserSignature {
+                bcs: proto.bcs.clone(),
+                ..Default::default()
+            };
+            assert_eq!(
+                &sui_sdk_types::UserSignature::try_from(&bcs_only).unwrap(),
+                signature
+            );
+            let fields_only = UserSignature {
+                bcs: None,
+                ..proto.clone()
+            };
+            assert_eq!(
+                &sui_sdk_types::UserSignature::try_from(&fields_only).unwrap(),
+                signature
+            );
+        }
+    }
+
+    // A server fills only the fields that a read mask selects, and Sui sends
+    // no `bitmap` for a multisig in the legacy format. Such a message must
+    // still convert from `bcs`.
+    #[test]
+    fn user_signature_with_bcs_and_a_subset_of_the_fields() {
+        let simple = ed25519_signature(1);
+        let mut proto = UserSignature::from(simple.clone());
+        let Some(user_signature::Signature::Simple(fields)) = &mut proto.signature else {
+            panic!("not a simple signature");
+        };
+        fields.signature = None;
+        assert_eq!(
+            sui_sdk_types::UserSignature::try_from(&proto).unwrap(),
+            simple
+        );
+        proto.bcs = None;
+        assert_eq!(
+            violation(sui_sdk_types::UserSignature::try_from(&proto)),
+            missing("signature")
+        );
+
+        let legacy = legacy_multisig();
+        let mut proto = UserSignature::from(legacy.clone());
+        let Some(user_signature::Signature::Multisig(fields)) = &mut proto.signature else {
+            panic!("not a multisig");
+        };
+        assert!(fields.legacy_bitmap.is_some());
+        fields.bitmap = None;
+        assert_eq!(
+            sui_sdk_types::UserSignature::try_from(&proto).unwrap(),
+            legacy
+        );
+        proto.bcs = None;
+        assert_eq!(
+            violation(sui_sdk_types::UserSignature::try_from(&proto)),
+            missing("bitmap")
+        );
+    }
+
+    /// A multisig in the legacy format. The second of two members signs.
+    fn legacy_multisig() -> sui_sdk_types::UserSignature {
+        let committee = sui_sdk_types::MultisigCommittee::new(
+            vec![
+                sui_sdk_types::MultisigMember::new(
+                    sui_sdk_types::MultisigMemberPublicKey::Ed25519(
+                        sui_sdk_types::Ed25519PublicKey::new([1; 32]),
+                    ),
+                    1,
+                ),
+                sui_sdk_types::MultisigMember::new(
+                    sui_sdk_types::MultisigMemberPublicKey::Secp256k1(
+                        sui_sdk_types::Secp256k1PublicKey::new([2; 33]),
+                    ),
+                    1,
+                ),
+            ],
+            1,
+        );
+        let mut multisig = sui_sdk_types::MultisigAggregatedSignature::new(
+            committee,
+            vec![sui_sdk_types::MultisigMemberSignature::Secp256k1(
+                sui_sdk_types::Secp256k1Signature::new([3; 64]),
+            )],
+            0b10,
+        );
+        multisig
+            .try_with_legacy_bitmap([1].into_iter().collect())
+            .unwrap();
+        sui_sdk_types::UserSignature::Multisig(multisig)
+    }
+
+    // The `bcs` form and the structured form of a legacy multisig each
+    // convert to the signature.
+    #[test]
+    fn legacy_multisig_round_trips_through_proto() {
+        let signature = legacy_multisig();
+
+        let mut proto = UserSignature::from(signature.clone());
+        assert!(proto.bcs.is_some());
+        assert_eq!(proto.scheme, Some(3));
+        assert_eq!(
+            sui_sdk_types::UserSignature::try_from(&proto).unwrap(),
+            signature
+        );
+
+        proto.bcs = None;
+        assert_eq!(
+            sui_sdk_types::UserSignature::try_from(&proto).unwrap(),
             signature
         );
     }
