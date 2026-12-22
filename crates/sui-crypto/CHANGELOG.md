@@ -10,6 +10,30 @@
   `s`, and verification rejects a high `s` and any public key that is not
   SEC1 compressed. PEM and DER encoding are not supported for secp384r1
 
+## Fixed
+- secp256r1 signing now returns a low `s`, and secp256r1 and passkey
+  verification now reject a high `s`, as Sui validators do. Before, about
+  half of the signatures from `Secp256r1PrivateKey` had a high `s`, which
+  validators reject, and verification accepted such signatures
+- `Secp256r1VerifyingKey::new` and `Secp256k1VerifyingKey::new` now return
+  an error for a public key that is not SEC1 compressed (tag `0x02` or
+  `0x03`), as Sui validators do. Before, they also took the compact encoding
+  (tag `0x05`), so secp256r1, secp256k1 and passkey verification accepted a
+  second 33-byte encoding of a key
+- `MultisigVerifier` now rejects a multisig in the legacy format when a
+  member key is not a valid public key, also when that member does not sign.
+  Sui validators decode every member key of that format. Verification of a
+  legacy multisig now returns an error when the feature for the scheme of a
+  member is not enabled
+- `MultisigVerifier` and `MultisigAggregator` now reject a committee with a
+  secp384r1 member whose bytes are not a secp384r1 public key, also when
+  that member does not sign. A companion change in Sui adds the same rule to
+  validators. Without the `secp384r1` feature they return an error for every
+  committee with a secp384r1 member
+- `from_suiprivkey` now rejects a string that breaks the BIP-173 padding
+  rule (padding bits that are not zero, or more than four of them), as the
+  Sui CLI does. Before, several strings decoded to the same key
+
 # [0.5.0] - 2026-12-01
 
 ## Added

@@ -2,6 +2,7 @@ use crate::SignatureError;
 use p256::ecdsa::SigningKey;
 use p256::ecdsa::VerifyingKey;
 use p256::elliptic_curve::group::GroupEncoding;
+use p256::elliptic_curve::scalar::IsHigh;
 use signature::Signer;
 use signature::Verifier;
 use sui_sdk_types::Secp256r1PublicKey;
@@ -176,8 +177,11 @@ impl Secp256r1PrivateKey {
 }
 
 impl Signer<Secp256r1Signature> for Secp256r1PrivateKey {
+    /// Sign the SHA-256 hash of `message` with an RFC 6979 nonce. The signature always has a
+    /// low `s` (`s <= n / 2`), as Sui requires.
     fn try_sign(&self, message: &[u8]) -> Result<Secp256r1Signature, SignatureError> {
         let signature: p256::ecdsa::Signature = self.0.try_sign(message)?;
+        let signature = signature.normalize_s().unwrap_or(signature);
         Ok(Secp256r1Signature::new(signature.to_bytes().into()))
     }
 }
@@ -203,8 +207,19 @@ impl Signer<UserSignature> for Secp256r1PrivateKey {
 pub struct Secp256r1VerifyingKey(VerifyingKey);
 
 impl Secp256r1VerifyingKey {
+    /// Parse a public key.
+    ///
+    /// Returns an error unless the bytes are the SEC1 compressed encoding of a point on the
+    /// curve: a `0x02` or `0x03` tag and an x-coordinate below the field modulus. The `p256`
+    /// decoder also takes the compact encoding (tag `0x05`), which Sui rejects.
     pub fn new(public_key: &Secp256r1PublicKey) -> Result<Self, SignatureError> {
-        VerifyingKey::try_from(public_key.inner().as_ref()).map(Self)
+        let bytes = public_key.inner();
+        if !matches!(bytes[0], 0x02 | 0x03) {
+            return Err(SignatureError::from_source(
+                "secp256r1 public key is not SEC1 compressed",
+            ));
+        }
+        VerifyingKey::from_sec1_bytes(bytes).map(Self)
     }
 
     pub fn public_key(&self) -> Secp256r1PublicKey {
@@ -259,8 +274,17 @@ impl Secp256r1VerifyingKey {
 }
 
 impl Verifier<Secp256r1Signature> for Secp256r1VerifyingKey {
+    /// Verify a signature on the SHA-256 hash of `message`.
+    ///
+    /// Returns an error if `r` or `s` is zero or not below the group order, or if `s` is high
+    /// (`s > n / 2`), as Sui does.
     fn verify(&self, message: &[u8], signature: &Secp256r1Signature) -> Result<(), SignatureError> {
         let signature = p256::ecdsa::Signature::from_bytes(signature.inner().into())?;
+        if bool::from(signature.s().is_high()) {
+            return Err(SignatureError::from_source(
+                "secp256r1 signature has a high s",
+            ));
+        }
         self.0.verify(message, &signature)
     }
 }
@@ -379,5 +403,185 @@ mod test {
         let external_sig = "AlqWPdkIE2bZAUquKv2Tdh9i+Ih+rVSQXH/YsgvwkmeOJR0YLjL/kadivoPtiQkvZBQ1ZI8eDZxe8SaLniwoT88Dh+/vAuGf1UrouFTdefpBEWn3apy8x3EexN5c5ESzGDc=";
         let b64 = sig.to_base64();
         assert_eq!(external_sig, b64);
+    }
+
+    const KEY: [u8; Secp256r1PrivateKey::LENGTH] = [
+        167, 44, 116, 0, 51, 221, 254, 179, 210, 44, 93, 196, 125, 155, 85, 94, 29, 41, 13, 60, 59,
+        132, 69, 84, 176, 217, 77, 49, 25, 113, 118, 125,
+    ];
+    /// The signature of Sui's signer for `KEY` over the personal message `hello4`. The RFC 6979
+    /// signature for this key and message has a high `s`, and Sui's signer returns the low-`s`
+    /// form.
+    const LOW_S: &str = "AnGwDCgv5ABNec4M6egGdphfgJFs/xxUzNffmJp60SPPCfUdspYOAl1NdNwL6m2NLoA4Fn7y8/TV0B72ZLyylhIDh+/vAuGf1UrouFTdefpBEWn3apy8x3EexN5c5ESzGDc=";
+    /// `LOW_S` with `s` replaced by `n - s`. Sui rejects it.
+    const HIGH_S: &str = "AnGwDCgv5ABNec4M6egGdphfgJFs/xxUzNffmJp60SPP9griTGnx/aOyiyP0FZJy0Tyu5C60I6mvI5rUXj+wjz8Dh+/vAuGf1UrouFTdefpBEWn3apy8x3EexN5c5ESzGDc=";
+
+    fn base64(s: &str) -> Vec<u8> {
+        use base64ct::Encoding;
+        base64ct::Base64::decode_vec(s).unwrap()
+    }
+
+    fn is_high_s(signature: &UserSignature) -> bool {
+        let UserSignature::Simple(SimpleSignature::Secp256r1 { signature, .. }) = signature else {
+            panic!("not a secp256r1 signature");
+        };
+        let signature = p256::ecdsa::Signature::from_bytes(signature.inner().into()).unwrap();
+        signature.s().is_high().into()
+    }
+
+    #[test]
+    fn signer_returns_low_s() {
+        let signer = Secp256r1PrivateKey::new(KEY);
+        let message = PersonalMessage(b"hello4".into());
+        let signature = signer.sign_personal_message(&message).unwrap();
+        assert_eq!(signature.to_base64(), LOW_S);
+    }
+
+    #[proptest]
+    fn signer_never_returns_high_s(signer: Secp256r1PrivateKey, message: Vec<u8>) {
+        let message = PersonalMessage(message.into());
+        let signature = signer.sign_personal_message(&message).unwrap();
+        assert!(!is_high_s(&signature));
+    }
+
+    /// A signature with a high `s` is valid under plain ECDSA. Sui rejects it, so that a
+    /// signature has a single encoding that verifies.
+    #[test]
+    fn rejects_high_s() {
+        let message = PersonalMessage(b"hello4".into());
+        let low_s = UserSignature::from_base64(LOW_S).unwrap();
+        let high_s = UserSignature::from_base64(HIGH_S).unwrap();
+        assert!(!is_high_s(&low_s));
+        assert!(is_high_s(&high_s));
+
+        let verifying_key = Secp256r1PrivateKey::new(KEY).verifying_key();
+        verifying_key
+            .verify_personal_message(&message, &low_s)
+            .unwrap();
+        let err = verifying_key
+            .verify_personal_message(&message, &high_s)
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "signature error: secp256r1 signature has a high s"
+        );
+
+        Secp256r1Verifier::new()
+            .verify_personal_message(&message, &low_s)
+            .unwrap();
+        Secp256r1Verifier::new()
+            .verify_personal_message(&message, &high_s)
+            .unwrap_err();
+        crate::simple::SimpleVerifier
+            .verify_personal_message(&message, &low_s)
+            .unwrap();
+        crate::simple::SimpleVerifier
+            .verify_personal_message(&message, &high_s)
+            .unwrap_err();
+        crate::multisig::UserSignatureVerifier::new()
+            .verify_personal_message(&message, &high_s)
+            .unwrap_err();
+    }
+
+    /// A personal message signature with a high `s` from another key, which Sui rejects. Its
+    /// low-`s` form verifies.
+    #[test]
+    fn rejects_high_s_fixture() {
+        let message =
+            PersonalMessage(base64("hfE2Nvx33mhndm04zEGXTO2gfm3kKkgK+RMYMxNFsyI=").into());
+        let high_s = UserSignature::from_base64("AgB/L7v0pY3F/0JnmGP9JUjKw4PJGiEHxmGToQmrb2RwnRtjz32lA6bmpALHPBsFwFPQIxkF7IH0ZgoS95Z6+9QDLZHThvwKvc8Bsg9erZBCSzIrflwT27aomSb0bI1xBFA=").unwrap();
+        assert!(is_high_s(&high_s));
+        Secp256r1Verifier::new()
+            .verify_personal_message(&message, &high_s)
+            .unwrap_err();
+
+        let UserSignature::Simple(SimpleSignature::Secp256r1 {
+            signature,
+            public_key,
+        }) = high_s
+        else {
+            panic!("not a secp256r1 signature");
+        };
+        let low_s = p256::ecdsa::Signature::from_bytes(signature.inner().into())
+            .unwrap()
+            .normalize_s()
+            .unwrap();
+        let low_s = UserSignature::Simple(SimpleSignature::Secp256r1 {
+            signature: Secp256r1Signature::new(low_s.to_bytes().into()),
+            public_key,
+        });
+        Secp256r1Verifier::new()
+            .verify_personal_message(&message, &low_s)
+            .unwrap();
+    }
+
+    /// Sui accepts a secp256r1 public key only in the SEC1 compressed encoding. The `p256`
+    /// decoder also takes the compact encoding (tag `0x05`), which would give a point a second
+    /// 33-byte encoding and a second address.
+    #[test]
+    fn rejects_public_keys_that_are_not_compressed() {
+        use sui_sdk_types::MultisigAggregatedSignature;
+        use sui_sdk_types::MultisigCommittee;
+        use sui_sdk_types::MultisigMember;
+        use sui_sdk_types::MultisigMemberPublicKey;
+        use sui_sdk_types::MultisigMemberSignature;
+
+        const TAG: usize = 1 + Secp256r1Signature::LENGTH;
+
+        // A personal message signature that verifies under the point that the compact key
+        // decodes to. Sui rejects it.
+        let message =
+            PersonalMessage(base64("/UFpY1bbtjefGLnIBZu8DkOc0FXmZ/3eNuXDkM8KM5Y=").into());
+        let mut bytes = base64(
+            "AhlPxjl73SCxUfZo4Cg9JLGjpEcD+/YnwmtNszMTTLFqTjtE8/xwQhFO56wN7quX+HFuc90QZZVacN3ax9NbFfoFwpIQZ9QzG9sp683+HbuELdx/ZCwnFpN7RZPLwqf/sp4=",
+        );
+        assert_eq!(bytes[TAG], 0x05);
+        let compact = UserSignature::from_bytes(&bytes).unwrap();
+        Secp256r1Verifier::new()
+            .verify_personal_message(&message, &compact)
+            .unwrap_err();
+        crate::simple::SimpleVerifier
+            .verify_personal_message(&message, &compact)
+            .unwrap_err();
+        crate::multisig::UserSignatureVerifier::new()
+            .verify_personal_message(&message, &compact)
+            .unwrap_err();
+
+        // The same key and signature as the only member of a multisig.
+        let UserSignature::Simple(SimpleSignature::Secp256r1 {
+            signature,
+            public_key,
+        }) = compact
+        else {
+            panic!("not a secp256r1 signature");
+        };
+        let committee = MultisigCommittee::new(
+            vec![MultisigMember::new(
+                MultisigMemberPublicKey::Secp256r1(public_key),
+                1,
+            )],
+            1,
+        );
+        let multisig = UserSignature::Multisig(MultisigAggregatedSignature::new(
+            committee,
+            vec![MultisigMemberSignature::Secp256r1(signature)],
+            0b1,
+        ));
+        crate::multisig::UserSignatureVerifier::new()
+            .verify_personal_message(&message, &multisig)
+            .unwrap_err();
+
+        // The compressed encoding of the same point verifies.
+        bytes[TAG] = 0x03;
+        let compressed = UserSignature::from_bytes(&bytes).unwrap();
+        Secp256r1Verifier::new()
+            .verify_personal_message(&message, &compressed)
+            .unwrap();
+
+        let mut key = *public_key.inner();
+        for tag in [0x00, 0x04, 0x05, 0x06, 0x07] {
+            key[0] = tag;
+            Secp256r1VerifyingKey::new(&Secp256r1PublicKey::new(key)).unwrap_err();
+        }
     }
 }
