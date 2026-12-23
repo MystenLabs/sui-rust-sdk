@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["GuardianPublicKey"],"fn":["parse_guardian_signature"],"struct":["ZkloginVerifier"]};
