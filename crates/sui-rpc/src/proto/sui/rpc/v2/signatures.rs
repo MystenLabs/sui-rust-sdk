@@ -2,7 +2,11 @@ use super::*;
 use crate::field::FieldMaskTree;
 use crate::merge::Merge;
 use crate::proto::TryFromProtoError;
+use sui_sdk_types::IndexedSignature;
+use sui_sdk_types::ZkLoginSecondSignatureKind as Mode;
 use tap::Pipe;
+use zk_login_enclave_signature::Signature as EnclaveSig;
+use zk_login_second_signature::Kind;
 
 //
 // ValidatorAggregatedSignature
@@ -386,6 +390,266 @@ impl TryFrom<&ZkLoginAuthenticator> for sui_sdk_types::ZkLoginAuthenticator {
     }
 }
 
+impl From<sui_sdk_types::ZkLoginSecondSignatureKind> for zk_login_second_signature::Kind {
+    fn from(kind: sui_sdk_types::ZkLoginSecondSignatureKind) -> Self {
+        match kind {
+            Mode::None => Self::None,
+            Mode::EnokiEnclave => Self::EnokiEnclave,
+        }
+    }
+}
+
+impl TryFrom<zk_login_second_signature::Kind> for sui_sdk_types::ZkLoginSecondSignatureKind {
+    type Error = TryFromProtoError;
+    fn try_from(kind: zk_login_second_signature::Kind) -> Result<Self, Self::Error> {
+        match kind {
+            Kind::None => Ok(Self::None),
+            Kind::EnokiEnclave => Ok(Self::EnokiEnclave),
+            Kind::Unknown => Err(TryFromProtoError::invalid("kind", "unknown second signer")),
+        }
+    }
+}
+
+impl From<&sui_sdk_types::ZkLoginPublicIdentifierV2> for ZkLoginPublicIdentifierV2 {
+    fn from(id: &sui_sdk_types::ZkLoginPublicIdentifierV2) -> Self {
+        Self {
+            iss: Some(id.iss().to_owned()),
+            address_seed_sha256: Some(id.address_seed_sha256.to_vec().into()),
+            second_signature_kind: Some(zk_login_second_signature::Kind::from(
+                id.second_signature_kind,
+            ) as i32),
+        }
+    }
+}
+
+impl TryFrom<&ZkLoginPublicIdentifierV2> for sui_sdk_types::ZkLoginPublicIdentifierV2 {
+    type Error = TryFromProtoError;
+
+    fn try_from(v: &ZkLoginPublicIdentifierV2) -> Result<Self, Self::Error> {
+        let seed = v
+            .address_seed_sha256
+            .as_deref()
+            .ok_or_else(|| TryFromProtoError::missing("address_seed_sha256"))?
+            .try_into()
+            .map_err(|e| TryFromProtoError::invalid("address_seed_sha256", e))?;
+        let kind = v
+            .second_signature_kind
+            .ok_or_else(|| TryFromProtoError::missing("second_signature_kind"))?
+            .pipe(Kind::try_from)
+            .map_err(|e| TryFromProtoError::invalid("second_signature_kind", e))?
+            .try_into()
+            .map_err(|_| {
+                TryFromProtoError::invalid("second_signature_kind", "unknown second signer")
+            })?;
+        Self::new(
+            v.iss
+                .clone()
+                .ok_or_else(|| TryFromProtoError::missing("iss"))?,
+            seed,
+            kind,
+        )
+        .ok_or_else(|| TryFromProtoError::invalid("iss", "invalid issuer"))
+    }
+}
+
+impl From<&sui_sdk_types::VersionedZkLoginPublicIdentifier> for VersionedZkLoginPublicIdentifier {
+    fn from(id: &sui_sdk_types::VersionedZkLoginPublicIdentifier) -> Self {
+        let sui_sdk_types::VersionedZkLoginPublicIdentifier::V2(id) = id;
+        Self {
+            identifier: Some(versioned_zk_login_public_identifier::Identifier::V2(
+                id.into(),
+            )),
+        }
+    }
+}
+
+impl TryFrom<&VersionedZkLoginPublicIdentifier>
+    for sui_sdk_types::VersionedZkLoginPublicIdentifier
+{
+    type Error = TryFromProtoError;
+
+    fn try_from(id: &VersionedZkLoginPublicIdentifier) -> Result<Self, Self::Error> {
+        let versioned_zk_login_public_identifier::Identifier::V2(v) = id
+            .identifier
+            .as_ref()
+            .ok_or_else(|| TryFromProtoError::missing("identifier"))?;
+        Ok(Self::V2(v.try_into()?))
+    }
+}
+
+impl From<sui_sdk_types::VersionedEnclaveSignature> for ZkLoginEnclaveSignature {
+    fn from(value: sui_sdk_types::VersionedEnclaveSignature) -> Self {
+        let sui_sdk_types::VersionedEnclaveSignature::EnclaveSignatureV0 { index, sig } = value;
+        let key_index = Some(index.into());
+        let signature = match sig {
+            IndexedSignature::P384 { sig } => EnclaveSig::IndexedP384(ZkLoginEnclaveIndexedP384 {
+                key_index,
+                signature: Some(sig.as_bytes().to_vec().into()),
+            }),
+            IndexedSignature::MLDSA { sig } => {
+                EnclaveSig::IndexedMlDsa65(ZkLoginEnclaveIndexedMlDsa65 {
+                    key_index,
+                    signature: Some(sig.as_bytes().to_vec().into()),
+                })
+            }
+        };
+        Self {
+            signature: Some(signature),
+        }
+    }
+}
+
+fn guardian_signature_fields(
+    key_index: Option<u32>,
+    signature: Option<&[u8]>,
+) -> Result<(u8, &[u8]), TryFromProtoError> {
+    let index = key_index.ok_or_else(|| TryFromProtoError::missing("key_index"))?;
+    let bytes = signature.ok_or_else(|| TryFromProtoError::missing("signature"))?;
+    let index = index
+        .try_into()
+        .map_err(|e| TryFromProtoError::invalid("key_index", e))?;
+    Ok((index, bytes))
+}
+
+impl TryFrom<&ZkLoginEnclaveSignature> for sui_sdk_types::VersionedEnclaveSignature {
+    type Error = TryFromProtoError;
+
+    fn try_from(value: &ZkLoginEnclaveSignature) -> Result<Self, Self::Error> {
+        let (index, sig) = match value.signature.as_ref() {
+            Some(EnclaveSig::IndexedP384(v)) => {
+                let (index, bytes) =
+                    guardian_signature_fields(v.key_index, v.signature.as_deref())?;
+                let sig = sui_sdk_types::Secp384r1Signature::from_bytes(bytes)
+                    .map_err(|e| TryFromProtoError::invalid("signature", e))?;
+                (index, IndexedSignature::P384 { sig })
+            }
+            Some(EnclaveSig::IndexedMlDsa65(v)) => {
+                let (index, bytes) =
+                    guardian_signature_fields(v.key_index, v.signature.as_deref())?;
+                let sig = sui_sdk_types::MlDsa65Signature::from_bytes(bytes)
+                    .map_err(|e| TryFromProtoError::invalid("signature", e))?;
+                (index, IndexedSignature::MLDSA { sig: Box::new(sig) })
+            }
+            None => return Err(TryFromProtoError::missing("signature")),
+        };
+        Ok(Self::EnclaveSignatureV0 { index, sig })
+    }
+}
+
+impl From<sui_sdk_types::ZkLoginSecondSignature> for ZkLoginSecondSignature {
+    fn from(value: sui_sdk_types::ZkLoginSecondSignature) -> Self {
+        match value {
+            sui_sdk_types::ZkLoginSecondSignature::None => Self {
+                kind: Some(zk_login_second_signature::Kind::None as i32),
+                enclave_signature: None,
+            },
+            sui_sdk_types::ZkLoginSecondSignature::EnokiEnclave(enclave) => Self {
+                kind: Some(zk_login_second_signature::Kind::EnokiEnclave as i32),
+                enclave_signature: Some(enclave.into()),
+            },
+        }
+    }
+}
+
+impl TryFrom<&ZkLoginSecondSignature> for sui_sdk_types::ZkLoginSecondSignature {
+    type Error = TryFromProtoError;
+
+    fn try_from(second: &ZkLoginSecondSignature) -> Result<Self, Self::Error> {
+        match (second.kind(), second.enclave_signature.as_ref()) {
+            (Kind::None, None) => Ok(Self::None),
+            (Kind::EnokiEnclave, Some(enclave)) => Ok(Self::EnokiEnclave(enclave.try_into()?)),
+            _ => Err(TryFromProtoError::invalid(
+                "second_signature",
+                "invalid kind or enclave signature",
+            )),
+        }
+    }
+}
+
+impl From<sui_sdk_types::ZkLoginWithEnclave> for ZkLoginWithEnclave {
+    fn from(v2: sui_sdk_types::ZkLoginWithEnclave) -> Self {
+        let id = ZkLoginPublicIdentifierV2::from(&v2.public_identifier());
+        Self {
+            jwk_id: Some((&v2.inputs.jwk_id()).into()),
+            zkp_bundle_bcs: Some(v2.inputs.zkp_bundle_bcs().to_vec().into()),
+            user_signature: Some(v2.user_signature.into()),
+            second_signature: Some(v2.second_signature.into()),
+            public_identifier: Some(id),
+        }
+    }
+}
+
+impl TryFrom<&ZkLoginWithEnclave> for sui_sdk_types::ZkLoginWithEnclave {
+    type Error = TryFromProtoError;
+
+    fn try_from(v2: &ZkLoginWithEnclave) -> Result<Self, Self::Error> {
+        let second_signature = v2
+            .second_signature
+            .as_ref()
+            .ok_or_else(|| TryFromProtoError::missing("second_signature"))?
+            .try_into()?;
+        let result = Self {
+            inputs: sui_sdk_types::ZkLoginInputsV2::from_zkp_bundle_bcs(
+                v2.zkp_bundle_bcs
+                    .as_ref()
+                    .ok_or_else(|| TryFromProtoError::missing("zkp_bundle_bcs"))?
+                    .to_vec(),
+            )
+            .map_err(|e| TryFromProtoError::invalid("zkp_bundle_bcs", e))?,
+            user_signature: v2
+                .user_signature
+                .as_ref()
+                .ok_or_else(|| TryFromProtoError::missing("user_signature"))?
+                .try_into()?,
+            second_signature,
+        };
+        if v2
+            .public_identifier
+            .as_ref()
+            .is_some_and(|id| *id != ZkLoginPublicIdentifierV2::from(&result.public_identifier()))
+        {
+            return Err(TryFromProtoError::invalid(
+                "public_identifier",
+                "does not match proof inputs",
+            ));
+        }
+        if v2
+            .jwk_id
+            .as_ref()
+            .is_some_and(|id| *id != JwkId::from(&result.inputs.jwk_id()))
+        {
+            return Err(TryFromProtoError::invalid(
+                "jwk_id",
+                "does not match proof inputs",
+            ));
+        }
+        Ok(result)
+    }
+}
+
+impl From<sui_sdk_types::VersionedZkLoginAuthenticator> for VersionedZkLoginAuthenticator {
+    fn from(value: sui_sdk_types::VersionedZkLoginAuthenticator) -> Self {
+        let sui_sdk_types::VersionedZkLoginAuthenticator::V2(v2) = value;
+        Self {
+            authenticator: Some(versioned_zk_login_authenticator::Authenticator::V2(
+                v2.into(),
+            )),
+        }
+    }
+}
+
+impl TryFrom<&VersionedZkLoginAuthenticator> for sui_sdk_types::VersionedZkLoginAuthenticator {
+    type Error = TryFromProtoError;
+
+    fn try_from(value: &VersionedZkLoginAuthenticator) -> Result<Self, Self::Error> {
+        let versioned_zk_login_authenticator::Authenticator::V2(v2) = value
+            .authenticator
+            .as_ref()
+            .ok_or_else(|| TryFromProtoError::missing("authenticator"))?;
+        Ok(Self::V2(v2.try_into()?))
+    }
+}
+
 //
 // ZkLoginPublicIdentifier
 //
@@ -444,6 +708,7 @@ impl TryFrom<&SignatureScheme> for sui_sdk_types::SignatureScheme {
             Zklogin => Self::ZkLogin,
             Passkey => Self::Passkey,
             Mldsa65 => Self::MlDsa65,
+            VersionedZklogin => Self::VersionedZkLogin,
             Secp384r1 => Self::Secp384r1,
         }
         .pipe(Ok)
@@ -560,6 +825,7 @@ impl TryFrom<&SimpleSignature> for sui_sdk_types::SimpleSignature {
             SignatureScheme::Multisig
             | SignatureScheme::Bls12381
             | SignatureScheme::Zklogin
+            | SignatureScheme::VersionedZklogin
             | SignatureScheme::Passkey => {
                 return Err(TryFromProtoError::invalid(
                     SimpleSignature::SCHEME_FIELD,
@@ -638,6 +904,10 @@ impl From<&sui_sdk_types::MultisigMemberPublicKey> for MultisigMemberPublicKey {
                 message.public_key = Some(public_key.as_bytes().to_vec().into());
                 SignatureScheme::Secp256r1
             }
+            VersionedZkLogin(zklogin_id) => {
+                message.versioned_zklogin = Some(zklogin_id.into());
+                SignatureScheme::VersionedZklogin
+            }
             ZkLogin(zklogin_id) => {
                 message.zklogin = Some(zklogin_id.into());
                 SignatureScheme::Zklogin
@@ -694,6 +964,13 @@ impl TryFrom<&MultisigMemberPublicKey> for sui_sdk_types::MultisigMemberPublicKe
                     |e| TryFromProtoError::invalid(MultisigMemberPublicKey::PUBLIC_KEY_FIELD, e),
                 )?)
             }
+            SignatureScheme::VersionedZklogin => Self::VersionedZkLogin(
+                value
+                    .versioned_zklogin
+                    .as_ref()
+                    .ok_or_else(|| TryFromProtoError::missing("versioned_zklogin"))?
+                    .try_into()?,
+            ),
             SignatureScheme::Zklogin => Self::ZkLogin(
                 value
                     .zklogin
@@ -814,6 +1091,10 @@ impl From<&sui_sdk_types::MultisigMemberSignature> for MultisigMemberSignature {
                 message.signature = Some(signature.as_bytes().to_vec().into());
                 SignatureScheme::Secp256r1
             }
+            VersionedZkLogin(zklogin_id) => {
+                message.versioned_zklogin = Some((**zklogin_id).clone().into());
+                SignatureScheme::VersionedZklogin
+            }
             ZkLogin(zklogin_id) => {
                 message.zklogin = Some((**zklogin_id).clone().into());
                 SignatureScheme::Zklogin
@@ -870,6 +1151,13 @@ impl TryFrom<&MultisigMemberSignature> for sui_sdk_types::MultisigMemberSignatur
                     TryFromProtoError::invalid(MultisigMemberSignature::SIGNATURE_FIELD, e)
                 })?,
             ),
+            SignatureScheme::VersionedZklogin => Self::VersionedZkLogin(Box::new(
+                value
+                    .versioned_zklogin
+                    .as_ref()
+                    .ok_or_else(|| TryFromProtoError::missing("versioned_zklogin"))?
+                    .try_into()?,
+            )),
             SignatureScheme::Zklogin => Self::ZkLogin(Box::new(
                 value
                     .zklogin
@@ -1000,6 +1288,9 @@ impl Merge<sui_sdk_types::UserSignature> for UserSignature {
             ZkLogin(zklogin) if mask.contains(Self::ZKLOGIN_FIELD.name) => {
                 self.signature = Some(Signature::Zklogin((*zklogin).into()));
             }
+            VersionedZkLogin(zklogin) if mask.contains(Self::VERSIONED_ZKLOGIN_FIELD.name) => {
+                self.signature = Some(Signature::VersionedZklogin((*zklogin).into()));
+            }
             Passkey(passkey) if mask.contains(Self::PASSKEY_FIELD.name) => {
                 self.signature = Some(Signature::Passkey(passkey.into()));
             }
@@ -1031,6 +1322,8 @@ impl Merge<&UserSignature> for UserSignature {
                 && mask.contains(Self::MULTISIG_FIELD.name)
             || matches!(signature, Some(Signature::Zklogin(_)))
                 && mask.contains(Self::ZKLOGIN_FIELD.name)
+            || matches!(signature, Some(Signature::VersionedZklogin(_)))
+                && mask.contains(Self::VERSIONED_ZKLOGIN_FIELD.name)
             || matches!(signature, Some(Signature::Passkey(_)))
                 && mask.contains(Self::PASSKEY_FIELD.name)
         {
@@ -1064,6 +1357,10 @@ impl TryFrom<&UserSignature> for sui_sdk_types::UserSignature {
                     | (Self::Simple(_), Some(Signature::Simple(_)))
                     | (Self::Multisig(_), Some(Signature::Multisig(_)))
                     | (Self::ZkLogin(_), Some(Signature::Zklogin(_)))
+                    | (
+                        Self::VersionedZkLogin(_),
+                        Some(Signature::VersionedZklogin(_))
+                    )
                     | (Self::Passkey(_), Some(Signature::Passkey(_)))
             );
             if !is_same_kind {
@@ -1083,6 +1380,9 @@ impl TryFrom<&UserSignature> for sui_sdk_types::UserSignature {
                 Some(Signature::Simple(simple)) => Self::Simple(simple.try_into()?),
                 Some(Signature::Multisig(multisig)) => Self::Multisig(multisig.try_into()?),
                 Some(Signature::Zklogin(zklogin)) => Self::ZkLogin(Box::new(zklogin.try_into()?)),
+                Some(Signature::VersionedZklogin(zklogin)) => {
+                    Self::VersionedZkLogin(Box::new(zklogin.try_into()?))
+                }
                 Some(Signature::Passkey(passkey)) => Self::Passkey(passkey.try_into()?),
                 None => {
                     return Err(TryFromProtoError::invalid(
@@ -1110,6 +1410,161 @@ impl TryFrom<&UserSignature> for sui_sdk_types::UserSignature {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use prost::Message;
+    use sui_sdk_types as sdk;
+    use sui_sdk_types::ZkLoginSecondSignature as Second;
+
+    #[test]
+    fn versioned_zklogin_structured_roundtrip() {
+        let signature = sdk::SimpleSignature::Ed25519 {
+            signature: sdk::Ed25519Signature::new([1; 64]),
+            public_key: sdk::Ed25519PublicKey::new([2; 32]),
+        };
+        for second_signature in [
+            Second::None,
+            Second::EnokiEnclave(sdk::VersionedEnclaveSignature::EnclaveSignatureV0 {
+                index: 0,
+                sig: sdk::IndexedSignature::P384 {
+                    sig: sdk::Secp384r1Signature::new([9; 96]),
+                },
+            }),
+            Second::EnokiEnclave(sdk::VersionedEnclaveSignature::EnclaveSignatureV0 {
+                index: 1,
+                sig: sdk::IndexedSignature::MLDSA {
+                    sig: Box::new(sdk::MlDsa65Signature::new([7; 3309])),
+                },
+            }),
+        ] {
+            let v2 = sdk::ZkLoginWithEnclave {
+                inputs: sdk::ZkLoginInputsV2::new(
+                    [0; 128],
+                    r#""iss":"issuer","#.into(),
+                    r#"{"alg":"RS256","kid":"key"}"#.into(),
+                    [4; 32],
+                    10,
+                )
+                .unwrap(),
+                user_signature: signature.clone(),
+                second_signature,
+            };
+            let (kind, other_kind) = match v2.second_signature {
+                Second::None => (Kind::None, Kind::EnokiEnclave),
+                Second::EnokiEnclave(_) => (Kind::EnokiEnclave, Kind::None),
+            };
+            let auth = sdk::VersionedZkLoginAuthenticator::V2(v2);
+            let pk = sdk::MultisigMemberPublicKey::VersionedZkLogin(auth.public_identifier());
+            let sig = sdk::MultisigMemberSignature::VersionedZkLogin(Box::new(auth.clone()));
+            let mut proto_pk = MultisigMemberPublicKey::from(&pk);
+            assert_eq!(
+                sdk::MultisigMemberPublicKey::try_from(&proto_pk).unwrap(),
+                pk
+            );
+            for (bad_kind, expected) in [
+                (None, missing("second_signature_kind")),
+                (Some(Kind::Unknown as i32), invalid("second_signature_kind")),
+                (Some(99), invalid("second_signature_kind")),
+            ] {
+                proto_pk
+                    .versioned_zklogin_mut()
+                    .v2_mut()
+                    .second_signature_kind = bad_kind;
+                assert_eq!(
+                    violation(sdk::MultisigMemberPublicKey::try_from(&proto_pk)),
+                    expected
+                );
+            }
+            assert_eq!(
+                sdk::MultisigMemberSignature::try_from(&MultisigMemberSignature::from(&sig))
+                    .unwrap(),
+                sig
+            );
+            let original = sdk::UserSignature::VersionedZkLogin(Box::new(auth));
+            let mut proto = UserSignature::from(original.clone());
+            assert_eq!(proto.scheme, Some(8));
+            assert_eq!(sdk::UserSignature::try_from(&proto).unwrap(), original);
+            // A read mask can omit fields, but any supplied scheme and oneof must match BCS.
+            let mut masked = proto.clone();
+            masked.scheme = None;
+            masked.signature = None;
+            assert_eq!(sdk::UserSignature::try_from(&masked).unwrap(), original);
+            masked.scheme = Some(SignatureScheme::Ed25519 as i32);
+            assert!(sdk::UserSignature::try_from(&masked).is_err());
+            masked.scheme = proto.scheme;
+            masked.signature = Some(user_signature::Signature::Simple(Default::default()));
+            assert!(sdk::UserSignature::try_from(&masked).is_err());
+            proto.bcs = None;
+            let mut decoded = UserSignature::decode(proto.encode_to_vec().as_slice()).unwrap();
+            assert_eq!(sdk::UserSignature::try_from(&decoded).unwrap(), original);
+            decoded.scheme = Some(5);
+            assert!(sdk::UserSignature::try_from(&decoded).is_err());
+            decoded.scheme = proto.scheme;
+            let v2 = decoded.versioned_zklogin().v2();
+            assert_eq!(v2.second_signature().kind(), kind);
+            assert_eq!(v2.public_identifier().second_signature_kind(), kind);
+            assert_eq!(v2.jwk_id().kid(), "key");
+
+            let error = |v: &ZkLoginWithEnclave| violation(sdk::ZkLoginWithEnclave::try_from(v));
+            let mut bad = v2.clone();
+            bad.jwk_id_mut().kid = Some("other".into());
+            assert_eq!(error(&bad), invalid("jwk_id"));
+            let mut bad = v2.clone();
+            bad.public_identifier_mut().second_signature_kind = Some(other_kind.into());
+            assert_eq!(error(&bad), invalid("public_identifier"));
+
+            for bundle in [None, Some(Vec::new().into()), Some(vec![0xff, 1, 2].into())] {
+                let mut bad = v2.clone();
+                bad.zkp_bundle_bcs = bundle;
+                assert_eq!(error(&bad).0, "zkp_bundle_bcs");
+            }
+            for bad_kind in [Kind::Unknown, other_kind] {
+                let mut bad = v2.clone();
+                bad.second_signature_mut().kind = Some(bad_kind.into());
+                assert_eq!(error(&bad), invalid("second_signature"));
+            }
+
+            if kind == Kind::EnokiEnclave {
+                let mut bad = v2.clone();
+                bad.second_signature_mut().enclave_signature = None;
+                assert_eq!(error(&bad), invalid("second_signature"));
+                bad.second_signature_mut().enclave_signature =
+                    Some(ZkLoginEnclaveSignature::default());
+                assert_eq!(error(&bad), missing("signature"));
+
+                // Check each field independently for both Guardian schemes.
+                let signature = match v2
+                    .second_signature()
+                    .enclave_signature()
+                    .signature
+                    .as_ref()
+                    .unwrap()
+                {
+                    EnclaveSig::IndexedP384(v) => &v.signature,
+                    EnclaveSig::IndexedMlDsa65(v) => &v.signature,
+                };
+                for (index, bytes, expected) in [
+                    (None, signature.clone(), missing("key_index")),
+                    (Some(256), signature.clone(), invalid("key_index")),
+                    (Some(0), None, missing("signature")),
+                    (Some(0), Some(Default::default()), invalid("signature")),
+                ] {
+                    let mut bad = v2.clone();
+                    let enclave = bad.second_signature_mut().enclave_signature_mut();
+                    let (slot, sig) = match enclave.signature.as_mut().unwrap() {
+                        EnclaveSig::IndexedP384(v) => (&mut v.key_index, &mut v.signature),
+                        EnclaveSig::IndexedMlDsa65(v) => (&mut v.key_index, &mut v.signature),
+                    };
+                    *slot = index;
+                    *sig = bytes;
+                    assert_eq!(error(&bad), expected);
+                }
+            }
+            decoded.versioned_zklogin_mut().v2_mut().second_signature = None;
+            assert_eq!(
+                violation(sdk::UserSignature::try_from(&decoded)),
+                missing("second_signature")
+            );
+        }
+    }
 
     fn legacy_bitmap_bytes(indices: &[u32]) -> prost::bytes::Bytes {
         let bitmap: sui_sdk_types::Bitmap = indices.iter().copied().collect();
@@ -1267,7 +1722,7 @@ mod tests {
             missing("scheme")
         );
 
-        for scheme in [8, 10, 42, -1] {
+        for scheme in [10, 11, 42, -1] {
             public_key.scheme = Some(scheme);
             assert_eq!(
                 violation(sui_sdk_types::MultisigMemberPublicKey::try_from(

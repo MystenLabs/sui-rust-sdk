@@ -3519,6 +3519,7 @@ pub mod ledger_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -3939,6 +3940,7 @@ pub mod ledger_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with LedgerServiceServer.
@@ -5556,6 +5558,7 @@ pub mod move_package_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -5781,6 +5784,7 @@ pub mod move_package_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with MovePackageServiceServer.
@@ -6261,6 +6265,7 @@ pub mod name_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -6402,6 +6407,7 @@ pub mod name_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with NameServiceServer.
@@ -7096,7 +7102,7 @@ pub struct UserSignature {
     /// The signature scheme of this signature.
     #[prost(enumeration = "SignatureScheme", optional, tag = "2")]
     pub scheme: ::core::option::Option<i32>,
-    #[prost(oneof = "user_signature::Signature", tags = "3, 4, 5, 6")]
+    #[prost(oneof = "user_signature::Signature", tags = "3, 4, 5, 6, 8")]
     pub signature: ::core::option::Option<user_signature::Signature>,
 }
 /// Nested message and enum types in `UserSignature`.
@@ -7117,6 +7123,9 @@ pub mod user_signature {
         /// The passkey authenticator if scheme is `PASSKEY`.
         #[prost(message, tag = "6")]
         Passkey(super::PasskeyAuthenticator),
+        /// Versioned zkLogin authenticator, starting with V2.
+        #[prost(message, tag = "8")]
+        VersionedZklogin(super::VersionedZkLoginAuthenticator),
     }
 }
 /// Either an ed25519, secp256k1, secp256r1, mldsa65 or secp384r1 signature
@@ -7143,6 +7152,37 @@ pub struct ZkLoginPublicIdentifier {
     #[prost(string, optional, tag = "2")]
     pub address_seed: ::core::option::Option<::prost::alloc::string::String>,
 }
+/// Versioned public key equivalent for zkLogin authenticators, starting with V2.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VersionedZkLoginPublicIdentifier {
+    #[prost(oneof = "versioned_zk_login_public_identifier::Identifier", tags = "1")]
+    pub identifier: ::core::option::Option<
+        versioned_zk_login_public_identifier::Identifier,
+    >,
+}
+/// Nested message and enum types in `VersionedZkLoginPublicIdentifier`.
+pub mod versioned_zk_login_public_identifier {
+    #[non_exhaustive]
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Identifier {
+        #[prost(message, tag = "1")]
+        V2(super::ZkLoginPublicIdentifierV2),
+    }
+}
+/// Public key equivalent for zkLogin V2 authenticators.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ZkLoginPublicIdentifierV2 {
+    #[prost(string, optional, tag = "1")]
+    pub iss: ::core::option::Option<::prost::alloc::string::String>,
+    /// The 32-byte SHA-256 address seed.
+    #[prost(bytes = "bytes", optional, tag = "2")]
+    pub address_seed_sha256: ::core::option::Option<::prost::bytes::Bytes>,
+    /// Second-signature mode committed to by the V2 address.
+    #[prost(enumeration = "zk_login_second_signature::Kind", optional, tag = "3")]
+    pub second_signature_kind: ::core::option::Option<i32>,
+}
 /// Set of valid public keys for multisig committee members.
 #[non_exhaustive]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -7157,6 +7197,9 @@ pub struct MultisigMemberPublicKey {
     /// A zklogin public identifier if scheme is zklogin.
     #[prost(message, optional, tag = "3")]
     pub zklogin: ::core::option::Option<ZkLoginPublicIdentifier>,
+    /// A versioned zkLogin public identifier if scheme is `VERSIONED_ZKLOGIN`.
+    #[prost(message, optional, tag = "4")]
+    pub versioned_zklogin: ::core::option::Option<VersionedZkLoginPublicIdentifier>,
 }
 /// A member in a multisig committee.
 #[non_exhaustive]
@@ -7219,6 +7262,9 @@ pub struct MultisigMemberSignature {
     /// The passkey authenticator if scheme is `PASSKEY`.
     #[prost(message, optional, tag = "4")]
     pub passkey: ::core::option::Option<PasskeyAuthenticator>,
+    /// The versioned zkLogin authenticator if scheme is `VERSIONED_ZKLOGIN`.
+    #[prost(message, optional, tag = "6")]
+    pub versioned_zklogin: ::core::option::Option<VersionedZkLoginAuthenticator>,
 }
 /// A zklogin authenticator.
 #[non_exhaustive]
@@ -7239,6 +7285,145 @@ pub struct ZkLoginAuthenticator {
     /// The id of the JWK used to authorize this zklogin authenticator
     #[prost(message, optional, tag = "5")]
     pub jwk_id: ::core::option::Option<JwkId>,
+}
+/// A versioned zkLogin authenticator. V1 keeps its existing wire format.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VersionedZkLoginAuthenticator {
+    #[prost(oneof = "versioned_zk_login_authenticator::Authenticator", tags = "1")]
+    pub authenticator: ::core::option::Option<
+        versioned_zk_login_authenticator::Authenticator,
+    >,
+}
+/// Nested message and enum types in `VersionedZkLoginAuthenticator`.
+pub mod versioned_zk_login_authenticator {
+    #[non_exhaustive]
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Authenticator {
+        #[prost(message, tag = "1")]
+        V2(super::ZkLoginWithEnclave),
+    }
+}
+/// V2 zkLogin proof, user signature, and optional enclave signature.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ZkLoginWithEnclave {
+    /// User signature with the public key attested to by the provided proof.
+    #[prost(message, optional, tag = "3")]
+    pub user_signature: ::core::option::Option<SimpleSignature>,
+    /// Second signature mode and optional enclave signature.
+    #[prost(message, optional, tag = "4")]
+    pub second_signature: ::core::option::Option<ZkLoginSecondSignature>,
+    /// The public identifier (similar to a public key) for this zkLogin V2 authenticator.
+    #[prost(message, optional, tag = "5")]
+    pub public_identifier: ::core::option::Option<ZkLoginPublicIdentifierV2>,
+    /// The id of the JWK used to authorize this zkLogin V2 authenticator.
+    #[prost(message, optional, tag = "6")]
+    pub jwk_id: ::core::option::Option<JwkId>,
+    /// Unmodified BCS bytes of the prover's versioned ZKP bundle, including max_epoch.
+    #[prost(bytes = "bytes", optional, tag = "7")]
+    pub zkp_bundle_bcs: ::core::option::Option<::prost::bytes::Bytes>,
+}
+/// Second signature mode committed to by the V2 address.
+///
+/// `kind` and `enclave_signature` must agree:
+///
+/// * When `kind` is `NONE`, `enclave_signature` must be unset.
+/// * When `kind` is `ENOKI_ENCLAVE`, `enclave_signature` must be set.
+///   Mismatched combinations (or `KIND_UNKNOWN`) are rejected.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ZkLoginSecondSignature {
+    /// Second-signature mode committed to by the V2 address.
+    #[prost(enumeration = "zk_login_second_signature::Kind", optional, tag = "1")]
+    pub kind: ::core::option::Option<i32>,
+    /// Enclave signature. Must be set when `kind` is `ENOKI_ENCLAVE` and unset when
+    /// `kind` is `NONE`; mismatches are rejected.
+    #[prost(message, optional, tag = "2")]
+    pub enclave_signature: ::core::option::Option<ZkLoginEnclaveSignature>,
+}
+/// Nested message and enum types in `ZkLoginSecondSignature`.
+pub mod zk_login_second_signature {
+    #[non_exhaustive]
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        PartialOrd,
+        Ord,
+        ::prost::Enumeration
+    )]
+    #[repr(i32)]
+    pub enum Kind {
+        Unknown = 0,
+        None = 1,
+        EnokiEnclave = 2,
+    }
+    impl Kind {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unknown => "KIND_UNKNOWN",
+                Self::None => "NONE",
+                Self::EnokiEnclave => "ENOKI_ENCLAVE",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "KIND_UNKNOWN" => Some(Self::Unknown),
+                "NONE" => Some(Self::None),
+                "ENOKI_ENCLAVE" => Some(Self::EnokiEnclave),
+                _ => None,
+            }
+        }
+    }
+}
+/// Enclave second signature for a zkLogin V2 authenticator.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ZkLoginEnclaveSignature {
+    #[prost(oneof = "zk_login_enclave_signature::Signature", tags = "1, 2")]
+    pub signature: ::core::option::Option<zk_login_enclave_signature::Signature>,
+}
+/// Nested message and enum types in `ZkLoginEnclaveSignature`.
+pub mod zk_login_enclave_signature {
+    #[non_exhaustive]
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Signature {
+        #[prost(message, tag = "1")]
+        IndexedP384(super::ZkLoginEnclaveIndexedP384),
+        #[prost(message, tag = "2")]
+        IndexedMlDsa65(super::ZkLoginEnclaveIndexedMlDsa65),
+    }
+}
+/// ECDSA P-384 enclave signature referencing a key slot in the guardian registry.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ZkLoginEnclaveIndexedP384 {
+    /// Slot in the on-chain guardian registry. Valid range is 0-255 (uint8).
+    #[prost(uint32, optional, tag = "1")]
+    pub key_index: ::core::option::Option<u32>,
+    /// 96-byte raw ECDSA P-384 signature (r || s) over the guardian statement.
+    #[prost(bytes = "bytes", optional, tag = "2")]
+    pub signature: ::core::option::Option<::prost::bytes::Bytes>,
+}
+/// ML-DSA-65 enclave signature referencing a key slot in the guardian registry.
+#[non_exhaustive]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ZkLoginEnclaveIndexedMlDsa65 {
+    /// Slot in the on-chain guardian registry. Valid range is 0-255 (uint8).
+    #[prost(uint32, optional, tag = "1")]
+    pub key_index: ::core::option::Option<u32>,
+    /// 3309-byte raw ML-DSA-65 signature over the guardian statement.
+    #[prost(bytes = "bytes", optional, tag = "2")]
+    pub signature: ::core::option::Option<::prost::bytes::Bytes>,
 }
 /// A zklogin groth16 proof and the required inputs to perform proof verification.
 #[non_exhaustive]
@@ -7394,6 +7579,7 @@ pub enum SignatureScheme {
     Zklogin = 5,
     Passkey = 6,
     Mldsa65 = 7,
+    VersionedZklogin = 8,
     Secp384r1 = 9,
 }
 impl SignatureScheme {
@@ -7411,6 +7597,7 @@ impl SignatureScheme {
             Self::Zklogin => "ZKLOGIN",
             Self::Passkey => "PASSKEY",
             Self::Mldsa65 => "MLDSA65",
+            Self::VersionedZklogin => "VERSIONED_ZKLOGIN",
             Self::Secp384r1 => "SECP384R1",
         }
     }
@@ -7425,6 +7612,7 @@ impl SignatureScheme {
             "ZKLOGIN" => Some(Self::Zklogin),
             "PASSKEY" => Some(Self::Passkey),
             "MLDSA65" => Some(Self::Mldsa65),
+            "VERSIONED_ZKLOGIN" => Some(Self::VersionedZklogin),
             "SECP384R1" => Some(Self::Secp384r1),
             _ => None,
         }
@@ -7486,6 +7674,7 @@ pub mod signature_verification_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -7611,6 +7800,7 @@ pub mod signature_verification_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with SignatureVerificationServiceServer.
@@ -8734,6 +8924,7 @@ pub mod state_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -8995,6 +9186,7 @@ pub mod state_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with StateServiceServer.
@@ -9602,6 +9794,7 @@ pub mod subscription_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -9827,6 +10020,7 @@ pub mod subscription_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with SubscriptionServiceServer.
@@ -11560,6 +11754,7 @@ pub mod transaction_execution_service_client {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
@@ -11713,6 +11908,7 @@ pub mod transaction_execution_service_server {
         missing_docs,
         clippy::wildcard_imports,
         clippy::let_unit_value,
+        clippy::double_must_use,
     )]
     use tonic::codegen::*;
     /// Generated trait containing gRPC methods that should be implemented for use with TransactionExecutionServiceServer.

@@ -227,7 +227,10 @@ impl SimpleSignature {
             SignatureScheme::Multisig
             | SignatureScheme::Bls12381
             | SignatureScheme::ZkLogin
-            | SignatureScheme::Passkey => Err(serde::de::Error::custom("invalid signature scheme")),
+            | SignatureScheme::Passkey
+            | SignatureScheme::VersionedZkLogin => {
+                Err(serde::de::Error::custom("invalid signature scheme"))
+            }
         }
     }
 }
@@ -445,16 +448,17 @@ impl<'de> serde::Deserialize<'de> for SimpleSignature {
 /// ```text
 /// signature-scheme = ed25519-flag / secp256k1-flag / secp256r1-flag /
 ///                    multisig-flag / bls-flag / zklogin-flag / passkey-flag /
-///                    mldsa65-flag / secp384r1-flag
-/// ed25519-flag     = %x00
-/// secp256k1-flag   = %x01
-/// secp256r1-flag   = %x02
-/// multisig-flag    = %x03
-/// bls-flag         = %x04
-/// zklogin-flag     = %x05
-/// passkey-flag     = %x06
-/// mldsa65-flag     = %x07
-/// secp384r1-flag   = %x09
+///                    mldsa65-flag / versioned-zklogin-flag / secp384r1-flag
+/// ed25519-flag           = %x00
+/// secp256k1-flag         = %x01
+/// secp256r1-flag         = %x02
+/// multisig-flag          = %x03
+/// bls-flag               = %x04
+/// zklogin-flag           = %x05
+/// passkey-flag           = %x06
+/// mldsa65-flag           = %x07
+/// versioned-zklogin-flag = %x08
+/// secp384r1-flag         = %x09
 /// ```
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "proptest", derive(test_strategy::Arbitrary))]
@@ -469,6 +473,7 @@ pub enum SignatureScheme {
     ZkLogin = 0x05,
     Passkey = 0x06,
     MlDsa65 = 0x07,
+    VersionedZkLogin = 0x08,
     Secp384r1 = 0x09,
 }
 
@@ -484,6 +489,7 @@ impl SignatureScheme {
             SignatureScheme::ZkLogin => "zklogin",
             SignatureScheme::Passkey => "passkey",
             SignatureScheme::MlDsa65 => "mldsa65",
+            SignatureScheme::VersionedZkLogin => "versioned_zklogin",
             SignatureScheme::Secp384r1 => "secp384r1",
         }
     }
@@ -499,6 +505,7 @@ impl SignatureScheme {
             0x05 => Ok(Self::ZkLogin),
             0x06 => Ok(Self::Passkey),
             0x07 => Ok(Self::MlDsa65),
+            0x08 => Ok(Self::VersionedZkLogin),
             0x09 => Ok(Self::Secp384r1),
             invalid => Err(InvalidSignatureScheme(invalid)),
         }
@@ -552,6 +559,13 @@ impl super::ZkLoginPublicIdentifier {
     }
 }
 
+impl super::VersionedZkLoginPublicIdentifier {
+    /// Return the flag for this signature scheme
+    pub fn scheme(&self) -> SignatureScheme {
+        SignatureScheme::VersionedZkLogin
+    }
+}
+
 impl super::PasskeyPublicKey {
     /// Return the flag for this signature scheme
     pub fn scheme(&self) -> SignatureScheme {
@@ -579,7 +593,7 @@ impl std::fmt::Display for InvalidSignatureScheme {
 ///
 /// ```text
 /// user-signature-bcs = bytes ; where the contents of the bytes are defined by <user-signature>
-/// user-signature = simple-signature / multisig / multisig-legacy / zklogin / passkey
+/// user-signature = simple-signature / multisig / multisig-legacy / zklogin / versioned-zklogin / passkey
 /// ```
 ///
 /// Note: Due to historical reasons, signatures are serialized slightly different from the majority
@@ -593,6 +607,7 @@ pub enum UserSignature {
     Simple(SimpleSignature),
     Multisig(MultisigAggregatedSignature),
     ZkLogin(Box<ZkLoginAuthenticator>),
+    VersionedZkLogin(Box<super::VersionedZkLoginAuthenticator>),
     Passkey(PasskeyAuthenticator),
 }
 
@@ -603,6 +618,7 @@ impl UserSignature {
             UserSignature::Simple(simple) => simple.scheme(),
             UserSignature::Multisig(_) => SignatureScheme::Multisig,
             UserSignature::ZkLogin(_) => SignatureScheme::ZkLogin,
+            UserSignature::VersionedZkLogin(_) => SignatureScheme::VersionedZkLogin,
             UserSignature::Passkey(_) => SignatureScheme::Passkey,
         }
     }
@@ -619,6 +635,7 @@ mod serialization {
                 UserSignature::Simple(s) => s.to_bytes(),
                 UserSignature::Multisig(m) => m.to_bytes(),
                 UserSignature::ZkLogin(z) => z.to_bytes(),
+                UserSignature::VersionedZkLogin(z) => z.to_bytes(),
                 UserSignature::Passkey(p) => p.to_bytes(),
             }
         }
@@ -662,6 +679,11 @@ mod serialization {
                     let passkey = PasskeyAuthenticator::from_serialized_bytes(bytes)?;
                     Ok(Self::Passkey(passkey))
                 }
+                SignatureScheme::VersionedZkLogin => {
+                    let zklogin = crate::VersionedZkLoginAuthenticator::from_bytes(bytes)
+                        .map_err(serde::de::Error::custom)?;
+                    Ok(Self::VersionedZkLogin(Box::new(zklogin)))
+                }
             }
         }
 
@@ -703,6 +725,8 @@ mod serialization {
         },
         Multisig(&'a MultisigAggregatedSignature),
         ZkLogin(&'a ZkLoginAuthenticator),
+        #[serde(rename = "versioned_zklogin")]
+        VersionedZkLogin(&'a crate::VersionedZkLoginAuthenticator),
         Passkey(&'a PasskeyAuthenticator),
     }
 
@@ -732,6 +756,8 @@ mod serialization {
         },
         Multisig(MultisigAggregatedSignature),
         ZkLogin(Box<ZkLoginAuthenticator>),
+        #[serde(rename = "versioned_zklogin")]
+        VersionedZkLogin(Box<crate::VersionedZkLoginAuthenticator>),
         Passkey(PasskeyAuthenticator),
     }
 
@@ -767,6 +793,9 @@ mod serialization {
                         ReadableUserSignatureRef::Multisig(multisig)
                     }
                     UserSignature::ZkLogin(zklogin) => ReadableUserSignatureRef::ZkLogin(zklogin),
+                    UserSignature::VersionedZkLogin(zklogin) => {
+                        ReadableUserSignatureRef::VersionedZkLogin(zklogin)
+                    }
                     UserSignature::Passkey(passkey) => ReadableUserSignatureRef::Passkey(passkey),
                     UserSignature::Simple(SimpleSignature::MlDsa65 {
                         signature,
@@ -789,6 +818,7 @@ mod serialization {
                     UserSignature::Simple(simple) => simple.serialize(serializer),
                     UserSignature::Multisig(multisig) => multisig.serialize(serializer),
                     UserSignature::ZkLogin(zklogin) => zklogin.serialize(serializer),
+                    UserSignature::VersionedZkLogin(zklogin) => zklogin.serialize(serializer),
                     UserSignature::Passkey(passkey) => passkey.serialize(serializer),
                 }
             }
@@ -846,6 +876,9 @@ mod serialization {
                             signature,
                             public_key,
                         }),
+                        ReadableUserSignature::VersionedZkLogin(zklogin) => {
+                            Self::VersionedZkLogin(zklogin)
+                        }
                         ReadableUserSignature::Secp384r1 {
                             signature,
                             public_key,

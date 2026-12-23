@@ -12,7 +12,6 @@ package sui.rpc.v2;
 // [enum.SignatureScheme](https://mystenlabs.github.io/sui-rust-sdk/sui_sdk_types/enum.SignatureScheme.html)
 // for more information about signature schemes.
 enum SignatureScheme {
-  reserved 8;
   reserved "ZKLOGIN_V2";
 
   ED25519 = 0;
@@ -23,5 +22,6 @@ enum SignatureScheme {
   ZKLOGIN = 5;
   PASSKEY = 6;
   MLDSA65 = 7;
+  VERSIONED_ZKLOGIN = 8;
   SECP384R1 = 9;
 }

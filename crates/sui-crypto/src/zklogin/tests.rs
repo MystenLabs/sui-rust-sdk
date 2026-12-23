@@ -1,19 +1,43 @@
+use base64ct::Base64;
+use base64ct::Base64UrlUnpadded;
 use base64ct::Encoding;
+use serde_json::Value;
+#[cfg(feature = "ed25519")]
+use signature::RandomizedSigner;
+#[cfg(feature = "ed25519")]
 use signature::Signer;
 use signature::Verifier;
 use sui_sdk_types::Ed25519Signature;
+#[cfg(feature = "ed25519")]
 use sui_sdk_types::PersonalMessage;
 use sui_sdk_types::SimpleSignature;
+use sui_sdk_types::VersionedZkLoginPublicIdentifier;
+#[cfg(feature = "ed25519")]
 use sui_sdk_types::ZkLoginAuthenticator;
 use sui_sdk_types::ZkLoginInputs;
+use sui_sdk_types::ZkLoginInputsV2;
+use sui_sdk_types::ZkLoginPublicIdentifierV2;
+use sui_sdk_types::ZkLoginSecondSignatureKind;
+#[cfg(feature = "ed25519")]
+use sui_sdk_types::ZkLoginWithEnclave;
+use sui_sdk_types::hash::Hasher;
 
+#[cfg(feature = "ed25519")]
 use crate::SuiVerifier;
+#[cfg(feature = "ed25519")]
 use crate::ed25519::Ed25519PrivateKey;
+#[cfg(feature = "ed25519")]
+use crate::mldsa65::MlDsa65PrivateKey;
+#[cfg(feature = "ed25519")]
+use crate::secp384r1::Secp384r1PrivateKey;
+#[cfg(feature = "ed25519")]
+use crate::test_util::TestRng;
 
 use super::*;
 
 /// The ephemeral ed25519 key shared by the zklogin test vectors (generated from seed `[0; 32]`);
 /// the pinned proofs bind its public key.
+#[cfg(feature = "ed25519")]
 pub(super) fn test_eph_key() -> Ed25519PrivateKey {
     Ed25519PrivateKey::new([
         155, 244, 154, 106, 7, 85, 249, 83, 129, 31, 206, 18, 95, 38, 131, 213, 4, 41, 195, 187,
@@ -24,13 +48,17 @@ pub(super) fn test_eph_key() -> Ed25519PrivateKey {
 /// A `SimpleSignature` carrying the test ephemeral public key and a zeroed signature, for tests
 /// that exercise proof verification only (which reads the public key, never the signature bytes).
 pub(super) fn test_eph_simple_signature() -> SimpleSignature {
+    let fixture: Value = serde_json::from_str(include_str!("proof_v2_2048.json")).unwrap();
+    let key = Base64::decode_vec(fixture["ephemeralPublicKey"].as_str().unwrap()).unwrap();
+    assert_eq!(key[0], SignatureScheme::Ed25519.to_u8());
     SimpleSignature::Ed25519 {
         signature: Ed25519Signature::new([0; 64]),
-        public_key: test_eph_key().public_key(),
+        public_key: sui_sdk_types::Ed25519PublicKey::from_bytes(&key[1..]).unwrap(),
     }
 }
 
 /// Returns a valid zklogin material for testing only.
+#[cfg(feature = "ed25519")]
 fn test_zklogin_material() -> (Jwk, JwkId, ZkLoginInputs, Ed25519PrivateKey, u64) {
     let inputs = serde_json::json!({
         "proof_points": {
@@ -77,6 +105,7 @@ fn test_zklogin_material() -> (Jwk, JwkId, ZkLoginInputs, Ed25519PrivateKey, u64
     (jwk, jwk_id, zklogin_inputs, key, max_epoch)
 }
 
+#[cfg(feature = "ed25519")]
 #[test]
 fn zklogin_sign_personal_message() {
     let message = PersonalMessage(b"hello world".into());
@@ -105,10 +134,9 @@ fn zklogin_sign_personal_message() {
 const PINNED_PROOF_ADDRESS_SEED: &str =
     "1930628255822123795956154519923524356793387287437090556144422698180443693114";
 
-/// Pinned v1-circuit proof (from prover-dev, over a TestIssuer JWT) and v2-circuit proof (from
-/// prover-dev-v2, over a TestIssuerKey8192 JWT). Both use the same ephemeral key, max_epoch 10,
-/// and the same address seed.
-fn pinned_circuit_proof_material() -> (ZkloginVerifier, ZkLoginInputs, ZkLoginInputs) {
+/// Pinned v1-circuit proof (from prover-dev, over a TestIssuer JWT) using the test ephemeral key,
+/// max_epoch 10, and `PINNED_PROOF_ADDRESS_SEED`.
+fn pinned_v1_proof_material() -> (ZkloginVerifier, ZkLoginInputs) {
     let v1_inputs: ZkLoginInputs = serde_json::from_value(serde_json::json!({
         "proof_points": {
             "a": [
@@ -142,41 +170,7 @@ fn pinned_circuit_proof_material() -> (ZkloginVerifier, ZkLoginInputs, ZkLoginIn
     }))
     .unwrap();
 
-    let v2_inputs: ZkLoginInputs = serde_json::from_value(serde_json::json!({
-        "proof_points": {
-            "a": [
-                "10634140831599469986820468173292244228708040455840159305760381266987690734433",
-                "12250595982099041978435294503707253777275986920150239151692702741161607452774",
-                "1"
-            ],
-            "b": [
-                [
-                    "13195529496925743026562766635519902271435009052189133832533915888179081395371",
-                    "6715755972747004836735712263302512617793324904130199695400038092302238241178"
-                ],
-                [
-                    "17020846483390720517597591795846407364218316440144754486311297042588146887104",
-                    "5552931069124509446137016006375914876828648895475558614736062883359133073277"
-                ],
-                ["1","0"]
-            ],
-            "c": [
-                "12533696907008036680273596566353770302668027656546838675576402620892398016823",
-                "2709690842697586640572079383959063400437534033725133640864844942081779534640",
-                "1"
-            ]
-        },
-        "iss_base64_details": {
-            "value": "wiaXNzIjoiaHR0cHM6Ly9qd3QtdGVzdGVyLm15c3RlbmxhYnMuY29tIiw",
-            "index_mod_4": 2
-        },
-        "header_base64": "eyJraWQiOiJzdWkta2V5LWlkLTgxOTIiLCJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9",
-        "address_seed": PINNED_PROOF_ADDRESS_SEED
-    }))
-    .unwrap();
-
     let v1_jwk: Jwk = serde_json::from_str(r#"{"kty":"RSA","e":"AQAB","n":"wdar6dBP7b88u6o190uXBK4yPS76OxFjiHDPwOyJwJiiAE3YRq8y_pfyQVua9nEasgrPfEBzVoC5QCld8NAC88uvbNKyoLZ6w5KlFjp88q2Sfy7nAzh3I-AnjsL6zl43NZrKep4_Nmb5nJeafcEi6B5MsYYDWW1Nn26O7ob9IWRNWcaTKhOhqDzbiN_66azN-NgaP_uHjlu1xuMV0kRt-luLSTXJS3S2n8PVNCxr3Gr2oViUpP8kSa-0i5vsg3gNtSfBY97AbChwOnyazj_PoaVD6zbEC4L5gvRZJA6vyoAWF_ZumvkwC3fxcFIBnSKMlGzS_Z-bUyQDCQy_BG9AOw","alg":"RS256"}"#).unwrap();
-    let v2_jwk: Jwk = serde_json::from_str(r#"{"kty":"RSA","e":"AQAB","n":"lViYJOuLB6EZenCimgyWrwOH_QBEkCZxSIEfcQgP5MrZkRlohbrTAN1YpXGRaqugp9A4mRzCmi9ddXscpRBSsLefdPJJLG8lQZ2qrw6X2-6HD5kDFd6-K7JZS-_GOEfr5xGEDm8_MS_SorbmneKspL0n4MPYWH8qke4OBFCwL6WzGBU9rqDuvhYmafmkvVvOtHIqekBxNrCud7Spv43BHdiBM0V-jUquuNM3oK97i_GVLjGfwrGRpR3tK4nva_ryiHh9Ajs68If7-ZhIoLJ05lRsHJJpqsloiEqlCZwhge9zEMnNkoaIzdQr-xLy0GPnr5W0gikjlSGYiInfx9ITADwK3W33xdOB7npM7lqJY73Njbuw8hBQicU8t0M0gvvWfmh1KDeA5IqffZgue-ka9Jj1nrYmZtd0JimQpPDUiGbLv69gQJZcLVQWf9z6mVC4gNm8VU2OafssnolrvNndC3wIm8AgqzVzn_DIOcMQdhIe8jTF3hu1_6R4Id3KoA5Hb3uI2H86-8RjhSG2wKb3zi44yKSmxEDhzl7i450PQX64JK4ftv5jb9vSw5unpikmVvGlGsuvrqWFuWKBcrcXLgyar8pGvRO8fR9ifDHSj-D2fBiLnhK0-iqsJeU8XnfJhUvKxSjXejwsoQeLqlgq9-PgCDP3dE61fkqGpJ1UZjZ44Q9Vh4YLCPAO6oX8btXSkwreuP5m0UtWgFsc-ynWbt6NYS7JlsMtJNWybM4_auqRdil_cPMwFsUgjocztGLeG304YH-GehmyBJyGKuDIiXL9RfLoZ35jKawrWJb4UqckKWV5kOKeXsXdKtMw96ABFumcnhrzxAsqwshS5a2lT8P7Cdd9g3T1JXI7JM1AnJU9_gPXmJoc3yEFNf-JxEf00URoy2xUusyyxYdTswLJp3NQP4VjrAGwnsp7gHKC-V-mJ21FpQCHsV0JQ-1x-E3du9hkpsjTtGkffetEsV8k9enbkudox7WIlsnPcA8y7aY4lnaBqLLSzaj2GOf4KTN4cRpcPzOmSvgcVVYYQXDjRw45X86P1WJG8UDl6Wkl044tAdQRuIxW8QVzBFWWxeXcoagOBKn1_DV0RKUX9Ud4LLauy81rUNfoAcnolz9nippTBEZA_4OOBvXhdngCYaoZyjAkmYdPhKIkghGhKoVVKiEJ1Ua6nUr3zB9WFlTO9lODeV9h0tgKGtKGu3UBeaRCQSMv9gZK-eGIpcqjsqK_rEf4htdDZUBzfOJ0VtCiFYUUBPiuJNuIf9xQGVDE7qZufK1irvGug8jvWSWzB4pGLP75PnPH7B9axnXrxssaIR90Y3Vr9ih_ptzcfNrwD_wiGHUTy698FHu2fXp51HbSEQ","alg":"RS256"}"#).unwrap();
 
     let mut verifier = ZkloginVerifier::new_dev();
     verifier.jwks_mut().insert(
@@ -186,19 +180,13 @@ fn pinned_circuit_proof_material() -> (ZkloginVerifier, ZkLoginInputs, ZkLoginIn
         },
         v1_jwk,
     );
-    verifier.jwks_mut().insert(
-        JwkId {
-            iss: "https://jwt-tester.mystenlabs.com".to_string(),
-            kid: "sui-key-id-8192".to_string(),
-        },
-        v2_jwk,
-    );
 
-    (verifier, v1_inputs, v2_inputs)
+    (verifier, v1_inputs)
 }
 
 /// Regression test: an oversized JWK modulus (> 256 bytes) must return an
 /// error instead of panicking via `unwrap()`.
+#[cfg(feature = "ed25519")]
 #[test]
 fn zklogin_verify_oversized_jwk_modulus_returns_error() {
     let message = PersonalMessage(b"hello world".into());
@@ -207,7 +195,7 @@ fn zklogin_verify_oversized_jwk_modulus_returns_error() {
 
     // Replace the modulus with a 257-byte value encoded as base64url; the v1 circuit only
     // supports 2048-bit (256-byte) RSA keys.
-    jwk.n = base64ct::Base64UrlUnpadded::encode_string(&[0x42u8; 257]);
+    jwk.n = Base64UrlUnpadded::encode_string(&[0x42u8; 257]);
 
     let signature = key.sign(&message.signing_digest());
     let zklogin_authenticator = ZkLoginAuthenticator {
@@ -226,77 +214,354 @@ fn zklogin_verify_oversized_jwk_modulus_returns_error() {
 }
 
 #[test]
-fn zklogin_verify_v1_v2_scenarios() {
-    let message = PersonalMessage(b"zklogin v2 test".into());
-    let key = test_eph_key();
-    let signature: sui_sdk_types::SimpleSignature = key.sign(&message.signing_digest());
+fn zklogin_all_inputs_hash_v1_matches_fastcrypto() {
+    let (verifier, v1_inputs) = pinned_v1_proof_material();
+    let signature = test_eph_simple_signature();
 
-    let (mut verifier, v1_inputs, v2_inputs) = pinned_circuit_proof_material();
-    let v1_authenticator = ZkLoginAuthenticator {
-        inputs: v1_inputs,
-        max_epoch: 10,
-        signature: signature.clone(),
-    };
-    let v2_authenticator = ZkLoginAuthenticator {
-        inputs: v2_inputs,
-        max_epoch: 10,
-        signature,
-    };
+    let jwk = verifier
+        .jwks()
+        .get(&JwkId {
+            iss: "https://oauth.sui.io".to_string(),
+            kid: "sui-key-id".to_string(),
+        })
+        .unwrap();
+    let modulus = Base64UrlUnpadded::decode_vec(&jwk.n).unwrap();
+    let hash = verify::calculate_all_inputs_hash_v1(&v1_inputs, &signature, &modulus, 10).unwrap();
+    assert_eq!(
+        hash.to_string(),
+        "10694871766605632598609552840913903724536924605230723954224229765332817156326"
+    );
+}
 
-    assert_eq!(verifier.circuit_mode(), ZkLoginCircuitMode::V1Only);
+// test/vectors/v2.json from MystenLabs/zklogin-circuits at c0e285aa, also used by fastcrypto d39bd506.
+const V2_VECTORS: &str = include_str!("zklogin_v2_vectors.json");
 
-    for (mode, v1_accepted, v2_accepted) in [
-        (ZkLoginCircuitMode::V1Only, true, false), // in v1 mode, v1 accepted only
-        (ZkLoginCircuitMode::Both, true, true),    // in both mode, both accepted
-        (ZkLoginCircuitMode::V2Only, false, true), // in v2 mode, v2 accepted only
-    ] {
-        verifier.set_circuit_mode(mode);
+fn bytes(value: &Value) -> Vec<u8> {
+    let hex = value.as_str().unwrap().strip_prefix("0x").unwrap();
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn v2_address_and_login_vectors() {
+    let vectors: Value = serde_json::from_str(V2_VECTORS).unwrap();
+    for section in ["address", "login", "nonce"] {
+        let cases = vectors[section].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let name = &case["name"];
+            let (input, expected) = (&case["inputs"], &case["expected"]);
+            let (issuer, kind) = if section == "address" {
+                let kind = match input["secondSignatureKind"].as_u64().unwrap() {
+                    0 => ZkLoginSecondSignatureKind::None,
+                    1 => ZkLoginSecondSignatureKind::EnokiEnclave,
+                    _ => panic!("unknown signer in {name}"),
+                };
+                (input["iss"].as_str().unwrap().to_owned(), kind)
+            } else {
+                let eph = Hasher::digest(bytes(&input["ephemeralPublicKey"])).into_inner();
+                assert_eq!(eph.as_slice(), bytes(&expected["ephPubkeyHash"]), "{name}");
+                if section == "nonce" {
+                    continue;
+                }
+                // Login cases pin the public inputs, independent of the proof bytes.
+                let inputs = ZkLoginInputsV2::new(
+                    [0; 128],
+                    expected["extIssAscii"].as_str().unwrap().to_owned(),
+                    expected["headerJson"].as_str().unwrap().to_owned(),
+                    bytes(&expected["addressSeedSha256"]).try_into().unwrap(),
+                    input["maxEpoch"].as_str().unwrap().parse().unwrap(),
+                )
+                .unwrap();
+                let jwk: Jwk = serde_json::from_value(input["jwk"].clone()).unwrap();
+                let modulus = verify::V2Modulus::from_jwk(&jwk).unwrap();
+                let hash = verify::calculate_all_inputs_hash_v2(&modulus, &inputs, &eph).unwrap();
+                assert_eq!(hash.to_string(), expected["publicInputsHash"], "{name}");
+                assert_eq!(inputs.iss(), expected["iss"], "{name}");
+                assert_eq!(inputs.jwk_id().kid, input["jwk"]["kid"], "{name}");
+                (inputs.iss().to_owned(), ZkLoginSecondSignatureKind::None)
+            };
+            let id = ZkLoginPublicIdentifierV2::new(
+                issuer,
+                bytes(&expected["addressSeedSha256"]).try_into().unwrap(),
+                kind,
+            )
+            .unwrap();
+            let address = VersionedZkLoginPublicIdentifier::V2(id).derive_address();
+            assert_eq!(address.to_string(), expected["address"], "{name}");
+        }
+    }
+}
+
+#[test]
+fn v2_inputs_json_and_bcs_round_trip() {
+    let vectors: Value = serde_json::from_str(V2_VECTORS).unwrap();
+    let bundles = vectors["zkpBundle"].as_array().unwrap();
+    assert!(!bundles.is_empty());
+    for case in bundles {
+        let json = &case["expected"];
+        let bundle = Base64::decode_vec(json["zkpBundleBcs"].as_str().unwrap()).unwrap();
+        let inputs: ZkLoginInputsV2 = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(inputs.zkp_bundle_bcs(), bundle);
         assert_eq!(
-            verifier
-                .verify(&message.signing_digest(), &v1_authenticator)
-                .is_ok(),
-            v1_accepted,
+            inputs.max_epoch(),
+            case["inputs"]["maxEpoch"]
+                .as_str()
+                .unwrap()
+                .parse::<u64>()
+                .unwrap()
+        );
+        assert_eq!(inputs.ext_iss_ascii(), case["inputs"]["extIssAscii"]);
+        assert_eq!(inputs.header_json(), case["inputs"]["headerJson"]);
+        assert_eq!(
+            inputs.compressed_proof(),
+            bytes(&case["inputs"]["compressedProof"])
         );
         assert_eq!(
-            verifier
-                .verify(&message.signing_digest(), &v2_authenticator)
-                .is_ok(),
-            v2_accepted,
+            inputs.address_seed_sha256().as_slice(),
+            bytes(&case["inputs"]["addressSeedSha256"])
+        );
+        let reconstructed = ZkLoginInputsV2::new(
+            inputs.compressed_proof().try_into().unwrap(),
+            inputs.ext_iss_ascii().to_owned(),
+            inputs.header_json().to_owned(),
+            *inputs.address_seed_sha256(),
+            inputs.max_epoch(),
+        )
+        .unwrap();
+        assert_eq!(reconstructed.zkp_bundle_bcs(), bundle);
+        assert_eq!(serde_json::to_value(&inputs).unwrap(), *json);
+        let bytes = bcs::to_bytes(&inputs).unwrap();
+        assert_eq!(bytes, bcs::to_bytes(&bundle).unwrap());
+        assert_eq!(bcs::from_bytes::<ZkLoginInputsV2>(&bytes).unwrap(), inputs);
+        let mut bad = bundle.clone();
+        bad[0] = 1;
+        assert!(ZkLoginInputsV2::from_zkp_bundle_bcs(bad).is_err());
+        assert!(ZkLoginInputsV2::from_zkp_bundle_bcs(bundle[..bundle.len() - 1].to_vec()).is_err());
+        let mut extra = bundle;
+        extra.push(0);
+        assert!(ZkLoginInputsV2::from_zkp_bundle_bcs(extra).is_err());
+    }
+}
+
+#[test]
+fn compressed_v2_fastcrypto_fixture() {
+    let fixture: Value = serde_json::from_str(include_str!("proof_v2_2048.json")).unwrap();
+    let inputs: ZkLoginInputsV2 = serde_json::from_value(fixture["response"].clone()).unwrap();
+    let jwk: Jwk = serde_json::from_value(fixture["jwk"].clone()).unwrap();
+    assert_eq!(inputs.jwk_id().iss, fixture["issuer"]);
+    assert_eq!(inputs.jwk_id().kid, fixture["jwk"]["kid"]);
+    let eph = Base64::decode_vec(fixture["ephemeralPublicKey"].as_str().unwrap()).unwrap();
+    let hash = Hasher::digest(eph).into_inner();
+    let epoch = inputs.max_epoch();
+    assert_eq!(epoch, 10);
+    let vk = verify::VerifyingKey::new_dev_for(CircuitVersion::V2);
+    let modulus = verify::V2Modulus::from_jwk(&jwk).unwrap();
+    vk.verify_zklogin_v2(&modulus, &inputs, &hash).unwrap();
+    assert!(vk.verify_zklogin_v2(&modulus, &inputs, &[0; 32]).is_err());
+    let mut wrong_epoch = inputs.zkp_bundle_bcs().to_vec();
+    let start = wrong_epoch.len() - 8;
+    wrong_epoch[start..].copy_from_slice(&(epoch + 1).to_le_bytes());
+    let mut invalid_proof = inputs.zkp_bundle_bcs().to_vec();
+    invalid_proof[1..129].fill(0xff);
+    for bytes in [wrong_epoch, invalid_proof] {
+        let bad = ZkLoginInputsV2::from_zkp_bundle_bcs(bytes).unwrap();
+        assert!(vk.verify_zklogin_v2(&modulus, &bad, &hash).is_err());
+    }
+
+    assert_eq!(test_eph_simple_signature().derive_address().inner(), &hash);
+}
+
+#[cfg(feature = "ed25519")]
+#[test]
+fn v2_guardian_rotation() {
+    let fixture: Value = serde_json::from_str(include_str!("proof_v2_2048.json")).unwrap();
+    let inputs: ZkLoginInputsV2 = serde_json::from_value(fixture["response"].clone()).unwrap();
+    let mut jwk: Jwk = serde_json::from_value(fixture["jwk"].clone()).unwrap();
+    let epoch = inputs.max_epoch();
+    let hash = test_eph_key().public_key().derive_address().into_inner();
+    // End-to-end verification through ZkloginVerifier: dev accepts V2, mainnet rejects V2.
+    let message = PersonalMessage(b"zklogin v2 test".into());
+    let user_signature = test_eph_key().sign(&message.signing_digest());
+    let auth = VersionedZkLoginAuthenticator::V2(ZkLoginWithEnclave {
+        inputs: inputs.clone(),
+        user_signature,
+        second_signature: ZkLoginSecondSignature::None,
+    });
+    let mut dev_verifier = ZkloginVerifier::new_dev();
+    dev_verifier.jwks_mut().insert(inputs.jwk_id(), jwk.clone());
+    dev_verifier
+        .verify(&message.signing_digest(), &auth)
+        .unwrap();
+
+    let mut mainnet_verifier = ZkloginVerifier::new_mainnet();
+    mainnet_verifier
+        .jwks_mut()
+        .insert(inputs.jwk_id(), jwk.clone());
+    assert!(
+        mainnet_verifier
+            .verify(&message.signing_digest(), &auth)
+            .is_err()
+    );
+
+    let digest = message.signing_digest();
+    let guardian = Secp384r1PrivateKey::new([7; 48]);
+    let signed = |bytes: &[u8]| {
+        let mut indexed = auth.clone();
+        let VersionedZkLoginAuthenticator::V2(v2) = &mut indexed;
+        v2.second_signature =
+            ZkLoginSecondSignature::EnokiEnclave(VersionedEnclaveSignature::EnclaveSignatureV0 {
+                index: 2,
+                sig: IndexedSignature::P384 {
+                    sig: guardian.sign(bytes),
+                },
+            });
+        indexed
+    };
+    // Construct the validator's statement independently from the fixture.
+    let statement = |n: Vec<u8>| {
+        let mut bytes = vec![0];
+        bcs::serialize_into(
+            &mut bytes,
+            &(
+                hash,
+                epoch,
+                inputs.address_seed_sha256(),
+                fixture["issuer"].as_str().unwrap(),
+                n,
+            ),
+        )
+        .unwrap();
+        bytes
+    };
+    let mut n = Base64UrlUnpadded::decode_vec(&jwk.n).unwrap();
+    let guardian_message = statement(n.clone());
+    let indexed = signed(&guardian_message);
+    assert!(dev_verifier.verify(&digest, &indexed).is_err());
+    dev_verifier
+        .enclave_keys_mut()
+        .insert(1, GuardianPublicKey::Secp384r1(guardian.verifying_key()));
+    assert!(dev_verifier.verify(&digest, &indexed).is_err());
+    dev_verifier
+        .enclave_keys_mut()
+        .insert(2, GuardianPublicKey::Secp384r1(guardian.verifying_key()));
+    dev_verifier.verify(&digest, &indexed).unwrap();
+    assert!(dev_verifier.verify(&digest, &signed(&digest)).is_err());
+    n[1] ^= 1;
+    assert!(
+        dev_verifier
+            .verify(&digest, &signed(&statement(n)))
+            .is_err()
+    );
+    dev_verifier.enclave_keys_mut().insert(
+        2,
+        GuardianPublicKey::Secp384r1(Secp384r1PrivateKey::new([8; 48]).verifying_key()),
+    );
+    assert!(dev_verifier.verify(&digest, &indexed).is_err());
+
+    // A slot rotation changes which scheme and key can authorize the same proof.
+    let mldsa = MlDsa65PrivateKey::new([9; 32]);
+    let mut rotated = auth.clone();
+    let VersionedZkLoginAuthenticator::V2(v2) = &mut rotated;
+    v2.second_signature =
+        ZkLoginSecondSignature::EnokiEnclave(VersionedEnclaveSignature::EnclaveSignatureV0 {
+            index: 2,
+            sig: IndexedSignature::MLDSA {
+                sig: Box::new(mldsa.sign_with_rng(&mut TestRng(7), &guardian_message)),
+            },
+        });
+    assert!(dev_verifier.verify(&digest, &rotated).is_err());
+    dev_verifier
+        .enclave_keys_mut()
+        .insert(2, GuardianPublicKey::MlDsa65(mldsa.verifying_key()));
+    dev_verifier.verify(&digest, &rotated).unwrap();
+    assert!(dev_verifier.verify(&digest, &indexed).is_err());
+    dev_verifier.enclave_keys_mut().remove(&2);
+    assert!(dev_verifier.verify(&digest, &rotated).is_err());
+
+    let mut padded = vec![0; 4];
+    padded.extend(Base64UrlUnpadded::decode_vec(&jwk.n).unwrap());
+    jwk.n = Base64UrlUnpadded::encode_string(&padded);
+    assert!(verify::V2Modulus::from_jwk(&jwk).is_err());
+}
+
+#[test]
+fn guardian_vectors() {
+    fn message(statement: &Value) -> Vec<u8> {
+        ZkLoginGuardianStatement {
+            eph_pk_hash: bytes(&statement["ephPkHash"]).try_into().unwrap(),
+            max_epoch: statement["maxEpoch"].as_str().unwrap().parse().unwrap(),
+            address_seed: bytes(&statement["addressSeed"]).try_into().unwrap(),
+            iss: statement["iss"].as_str().unwrap(),
+            modulus: &bytes(&statement["modulus"]),
+        }
+        .to_bytes()
+        .unwrap()
+    }
+
+    fn verify(response: &[u8], key: &[u8], message: &[u8]) -> Result<(), SignatureError> {
+        let VersionedEnclaveSignature::EnclaveSignatureV0 { sig, .. } =
+            parse_guardian_signature(response)?;
+        GuardianPublicKey::from_registry_bytes(key)?.verify(message, &sig)
+    }
+
+    let vectors: Value = serde_json::from_str(include_str!("guardian_vectors.json")).unwrap();
+    for case in vectors["accept"].as_array().unwrap() {
+        let inputs = &case["inputs"];
+        let expected = &case["expected"];
+        let message = message(&inputs["statement"]);
+        assert_eq!(message, bytes(&expected["message"]));
+        assert_eq!(message[1..], bytes(&expected["statementBcs"]));
+        let response = bytes(&expected["signature"]);
+        let enclave = parse_guardian_signature(&response).unwrap();
+        assert_eq!(
+            u64::from(enclave.key_index()),
+            inputs["keyIndex"].as_u64().unwrap()
+        );
+        assert_eq!(enclave.to_guardian_bytes(), response);
+        assert_eq!(bcs::to_bytes(&enclave).unwrap(), response);
+        let second = ZkLoginSecondSignature::EnokiEnclave(enclave);
+        assert_eq!(
+            bcs::to_bytes(&second).unwrap(),
+            [&[1][..], &response].concat()
+        );
+        verify(&response, &bytes(&expected["publicKey"]), &message).unwrap();
+    }
+    for case in vectors["refuse"].as_array().unwrap() {
+        let inputs = &case["inputs"];
+        assert!(
+            verify(
+                &bytes(&inputs["signature"]),
+                &bytes(&inputs["publicKey"]),
+                &message(&inputs["statement"])
+            )
+            .is_err(),
+            "{}",
+            case["name"]
         );
     }
 }
 
 #[test]
-fn zklogin_all_inputs_hash_matches_fastcrypto() {
-    use base64ct::Base64UrlUnpadded;
+fn guardian_from_registry_bytes_validates_key_eagerly() {
+    // Reject non-compressed SEC1 prefix (e.g. 0x05 compact tag) even when length is 49.
+    let mut non_compressed = vec![SignatureScheme::Secp384r1.to_u8(), 0x05];
+    non_compressed.extend_from_slice(&[1u8; 48]);
+    assert!(GuardianPublicKey::from_registry_bytes(&non_compressed).is_err());
 
-    let (verifier, v1_inputs, v2_inputs) = pinned_circuit_proof_material();
-    let signature = test_eph_simple_signature();
+    // Reject a 0x02-prefixed P-384 key whose x-coordinate is not on the curve (>= field modulus).
+    let mut off_curve = vec![SignatureScheme::Secp384r1.to_u8(), 0x02];
+    off_curve.extend_from_slice(&[0xffu8; 48]);
+    assert!(GuardianPublicKey::from_registry_bytes(&off_curve).is_err());
 
-    for (inputs, (iss, kid), version, expected) in [
-        (
-            &v1_inputs,
-            ("https://oauth.sui.io", "sui-key-id"),
-            CircuitVersion::V1,
-            "10694871766605632598609552840913903724536924605230723954224229765332817156326",
-        ),
-        (
-            &v2_inputs,
-            ("https://jwt-tester.mystenlabs.com", "sui-key-id-8192"),
-            CircuitVersion::V2,
-            "578543552377868609337700892750585372402246557338687807093764998910511040182",
-        ),
-    ] {
-        let jwk = verifier
-            .jwks()
-            .get(&JwkId {
-                iss: iss.to_string(),
-                kid: kid.to_string(),
-            })
-            .unwrap();
-        let modulus = Base64UrlUnpadded::decode_vec(&jwk.n).unwrap();
-        let hash =
-            verify::calculate_all_inputs_hash(inputs, &signature, &modulus, 10, version).unwrap();
-        assert_eq!(hash.to_string(), expected);
-    }
+    // Reject empty, unsupported scheme, and truncated keys.
+    assert!(GuardianPublicKey::from_registry_bytes(&[]).is_err());
+    assert!(
+        GuardianPublicKey::from_registry_bytes(&[SignatureScheme::Ed25519.to_u8(); 33]).is_err()
+    );
+    assert!(
+        GuardianPublicKey::from_registry_bytes(&[SignatureScheme::MlDsa65.to_u8(), 0]).is_err()
+    );
 }
