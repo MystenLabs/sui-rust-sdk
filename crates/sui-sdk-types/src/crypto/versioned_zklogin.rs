@@ -536,7 +536,6 @@ mod v2_serialization {
         },
     }
 
-    // A one-field BCS struct encodes exactly one length-prefixed byte vector.
     #[derive(Serialize, Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct ProverResponse {
@@ -558,8 +557,12 @@ mod v2_serialization {
 
     impl<'de> Deserialize<'de> for ZkLoginInputsV2 {
         fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let response = ProverResponse::deserialize(deserializer)?;
-            Self::from_zkp_bundle_bcs(response.zkp_bundle_bcs).map_err(serde::de::Error::custom)
+            let zkp_bundle_bcs = if !deserializer.is_human_readable() {
+                serde_with::Bytes::deserialize_as(deserializer)?
+            } else {
+                ProverResponse::deserialize(deserializer)?.zkp_bundle_bcs
+            };
+            Self::from_zkp_bundle_bcs(zkp_bundle_bcs).map_err(serde::de::Error::custom)
         }
     }
 

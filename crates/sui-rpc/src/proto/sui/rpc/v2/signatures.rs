@@ -432,12 +432,21 @@ impl TryFrom<&ZkLoginPublicIdentifierV2> for sui_sdk_types::ZkLoginPublicIdentif
             .ok_or_else(|| TryFromProtoError::missing("address_seed_sha256"))?
             .try_into()
             .map_err(|e| TryFromProtoError::invalid("address_seed_sha256", e))?;
+        let kind = v
+            .second_signature_kind
+            .ok_or_else(|| TryFromProtoError::missing("second_signature_kind"))?
+            .pipe(Kind::try_from)
+            .map_err(|e| TryFromProtoError::invalid("second_signature_kind", e))?
+            .try_into()
+            .map_err(|_| {
+                TryFromProtoError::invalid("second_signature_kind", "unknown second signer")
+            })?;
         Self::new(
             v.iss
                 .clone()
                 .ok_or_else(|| TryFromProtoError::missing("iss"))?,
             seed,
-            v.second_signature_kind().try_into()?,
+            kind,
         )
         .ok_or_else(|| TryFromProtoError::invalid("iss", "invalid issuer"))
     }
@@ -1445,11 +1454,25 @@ mod tests {
             let auth = sdk::VersionedZkLoginAuthenticator::V2(v2);
             let pk = sdk::MultisigMemberPublicKey::VersionedZkLogin(auth.public_identifier());
             let sig = sdk::MultisigMemberSignature::VersionedZkLogin(Box::new(auth.clone()));
+            let mut proto_pk = MultisigMemberPublicKey::from(&pk);
             assert_eq!(
-                sdk::MultisigMemberPublicKey::try_from(&MultisigMemberPublicKey::from(&pk))
-                    .unwrap(),
+                sdk::MultisigMemberPublicKey::try_from(&proto_pk).unwrap(),
                 pk
             );
+            for (bad_kind, expected) in [
+                (None, missing("second_signature_kind")),
+                (Some(Kind::Unknown as i32), invalid("second_signature_kind")),
+                (Some(99), invalid("second_signature_kind")),
+            ] {
+                proto_pk
+                    .versioned_zklogin_mut()
+                    .v2_mut()
+                    .second_signature_kind = bad_kind;
+                assert_eq!(
+                    violation(sdk::MultisigMemberPublicKey::try_from(&proto_pk)),
+                    expected
+                );
+            }
             assert_eq!(
                 sdk::MultisigMemberSignature::try_from(&MultisigMemberSignature::from(&sig))
                     .unwrap(),
